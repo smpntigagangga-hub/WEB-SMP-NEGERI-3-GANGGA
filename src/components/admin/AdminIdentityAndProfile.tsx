@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
+import { compressImageFile } from '../../core/imageCompress';
 import { usePortalStore } from '../../core/store';
 import type { SchoolLevel } from '../../core/types';
 
@@ -24,36 +25,56 @@ export const AdminIdentityAndProfile: React.FC<AdminIdentityAndProfileProps> = (
   });
   const [settingsForm, setSettingsForm] = useState(db.settings);
 
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    setSchoolForm(db.school);
+  }, [db.school, mode]);
+
+  useEffect(() => {
+    setProfileForm({
+      ...db.profile,
+      missionText: db.profile.mission.join('\n'),
+      principalProfile: {
+        education: db.profile.principalProfile?.education ?? '',
+        careerSummary: db.profile.principalProfile?.careerSummary ?? '',
+        motto: db.profile.principalProfile?.motto ?? '',
+      },
+    });
+  }, [db.profile, mode]);
+
+  useEffect(() => {
+    setSettingsForm(db.settings);
+  }, [db.settings, mode]);
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1_500_000) {
-      showToast('error', 'Ukuran logo maksimal 1.5 MB.');
+    if (file.size > 5_000_000) {
+      showToast('error', 'Ukuran logo maksimal 5 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSchoolForm((prev) => ({ ...prev, logoUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, { maxDimension: 512, quality: 0.85 });
+      setSchoolForm((prev) => ({ ...prev, logoUrl: compressed }));
+      showToast('info', 'Logo berhasil dikompresi. Klik "Simpan Identitas" untuk menerapkan.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Gagal memproses logo.');
+    }
   };
 
-  const handlePrincipalPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePrincipalPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1_500_000) {
-      showToast('error', 'Ukuran foto kepala sekolah maksimal 1.5 MB.');
+    if (file.size > 5_000_000) {
+      showToast('error', 'Ukuran foto kepala sekolah maksimal 5 MB.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setSchoolForm((prev) => ({ ...prev, principalPhotoUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    try {
+      const compressed = await compressImageFile(file, { maxDimension: 640, quality: 0.78 });
+      setSchoolForm((prev) => ({ ...prev, principalPhotoUrl: compressed }));
+      showToast('info', 'Foto berhasil dikompresi. Klik "Simpan Identitas" untuk menerapkan.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Gagal memproses foto.');
+    }
   };
 
   if (mode === 'identitas') {

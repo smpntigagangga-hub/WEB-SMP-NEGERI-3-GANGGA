@@ -100,11 +100,20 @@ export function loadDatabase(): PortalDatabase {
   }
 }
 
-export function saveDatabase(db: PortalDatabase): void {
+export function saveDatabase(db: PortalDatabase): { ok: boolean; error?: string } {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
-  } catch {
-    // Ignore storage quota errors gracefully
+    return { ok: true };
+  } catch (err) {
+    const isQuota =
+      err instanceof DOMException &&
+      (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+    return {
+      ok: false,
+      error: isQuota
+        ? 'Penyimpanan browser penuh (maks. ~5 MB). Hapus foto berukuran besar atau gunakan gambar lebih kecil, lalu simpan ulang.'
+        : 'Gagal menyimpan perubahan ke penyimpanan browser.',
+    };
   }
 }
 
@@ -157,7 +166,10 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       setDb(cleaned);
       return;
     }
-    saveDatabase(db);
+    const res = saveDatabase(db);
+    if (!res.ok && res.error) {
+      showToast('error', res.error);
+    }
     // Sync dynamic school colors & document title immediately!
     const root = document.documentElement;
     root.style.setProperty('--school-primary', db.school.primaryColor || '#1d4ed8');
@@ -194,10 +206,12 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         detail: audit.detail,
         createdAt: new Date().toISOString(),
       };
-      return {
+      const result = {
         ...next,
         activityLogs: [newLog, ...next.activityLogs].slice(0, 200),
       };
+      saveDatabase(result);
+      return result;
     });
   };
 
@@ -264,8 +278,11 @@ export const PortalProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         return { ok: false, message: 'Struktur berkas JSON tidak valid untuk School Portal CMS.' };
       }
       const { db: cleaned } = sanitizeLegacySuperAdmin(parsed);
+      const res = saveDatabase(cleaned);
+      if (!res.ok) {
+        return { ok: false, message: res.error ?? 'Gagal menyimpan data hasil restore.' };
+      }
       setDb(cleaned);
-      saveDatabase(cleaned);
       showToast('success', 'Restore cadangan JSON berhasil diterapkan.');
       return { ok: true, message: 'Restore cadangan JSON berhasil diterapkan.' };
     } catch {

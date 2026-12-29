@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import { Download, Plus, Printer, Trash2 } from 'lucide-react';
+import { compressImageFile } from '../../core/imageCompress';
 import { usePortalStore } from '../../core/store';
 import type { PpdbApplicant, PpdbStatus } from '../../core/types';
 import { ASSET_LIBRARY } from '../../core/seedData';
@@ -143,12 +144,15 @@ export const AdminMediaAndPpdb: React.FC<AdminMediaAndPpdbProps> = ({ mode }) =>
             <input
               type="file"
               accept="image/*"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                const r = new FileReader();
-                r.onload = () => typeof r.result === 'string' && setPhotoUrl(r.result);
-                r.readAsDataURL(file);
+                try {
+                  const dataUrl = await compressImageFile(file, { maxDimension: 900, quality: 0.76 });
+                  setPhotoUrl(dataUrl);
+                } catch (err) {
+                  showToast('error', err instanceof Error ? err.message : 'Gagal memproses foto.');
+                }
               }}
               className="text-xs text-slate-600"
             />

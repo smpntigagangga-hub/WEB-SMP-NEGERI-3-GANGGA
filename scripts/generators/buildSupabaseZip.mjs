@@ -515,7 +515,18 @@ export function renderPublicPage(page, data, param, onReload) {
     '<div class="card border-0 shadow-sm p-4 space-y-3">' +
     (page === 'sejarah' ? '<h2 class="h5 fw-bold">Perjalanan &amp; Sejarah</h2><p class="text-muted lh-lg">' + escapeHtml(p.history || 'Perbarui sejarah sekolah melalui Dashboard Admin → Profil Sekolah.') + '</p>' : '') +
     (page === 'visi-misi' ? '<h2 class="h5 fw-bold">Visi</h2><p class="fs-6 fw-semibold" style="color:var(--primary)">' + escapeHtml(p.vision || 'Terwujudnya peserta didik berkarakter dan berprestasi.') + '</p><h2 class="h5 fw-bold mt-4">Misi</h2><ol class="text-muted lh-lg">' + (missions.length ? missions.map(function (m) { return '<li>' + escapeHtml(m) + '</li>'; }).join('') : '<li>Tambahkan poin misi melalui Dashboard Admin → Profil Sekolah.</li>') + '</ol>' : '') +
-    (page === 'kepsek' ? '<h2 class="h5 fw-bold">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</h2><p class="small text-muted">NIP: ' + escapeHtml(s.principal_nip || '-') + '</p><p class="text-muted lh-lg">' + escapeHtml(s.principal_greeting || '-') + '</p>' : '') +
+    (page === 'kepsek' ? (function () {
+      const pp = p.principal_profile || {};
+      const ppImg = sanitizeUrl(s.principal_photo_url);
+      return (ppImg ? '<img src="' + escapeHtml(ppImg) + '" class="img-fluid rounded-4 mb-3 border" style="max-height:280px;object-fit:cover" alt="' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '">' : '') +
+        '<h2 class="h5 fw-bold">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</h2>' +
+        '<p class="small text-muted">NIP: ' + escapeHtml(s.principal_nip || '-') + '</p>' +
+        '<p class="text-muted lh-lg">' + escapeHtml(s.principal_greeting || '-') + '</p>' +
+        '<hr class="my-3"><div class="small text-muted d-grid gap-2">' +
+        '<div><strong class="text-dark">Riwayat Pendidikan:</strong> ' + escapeHtml(pp.education || '-') + '</div>' +
+        '<div><strong class="text-dark">Pengalaman:</strong> ' + escapeHtml(pp.career_summary || pp.careerSummary || '-') + '</div>' +
+        '<div><strong class="text-dark">Motto Kepemimpinan:</strong> ' + (pp.motto ? '“' + escapeHtml(pp.motto) + '”' : '-') + '</div></div>';
+    })() : '') +
     (page === 'akademik' ? '<h2 class="h5 fw-bold">Program Pembelajaran</h2><p class="text-muted lh-lg">' + escapeHtml(p.academic_program || 'Kurikulum Merdeka & penguatan karakter.') + '</p><p class="text-muted lh-lg">' + escapeHtml(p.curriculum_summary || '') + '</p>' : '') +
     (page === 'struktur' ? '<h2 class="h5 fw-bold">Struktur Organisasi</h2>' + (Array.isArray(p.organization_structure) && p.organization_structure.length ? '<div class="list-group">' + p.organization_structure.map(function (o) { return '<div class="list-group-item"><strong>' + escapeHtml(o.role || o.jabatan) + '</strong> — ' + escapeHtml(o.name || o.nama) + '</div>'; }).join('') + '</div>' : emptyBox('Data struktur organisasi dapat ditambahkan di Admin → Profil Sekolah.')) : '') +
     (page === 'profil' ? '<h2 class="h5 fw-bold">Tentang ' + escapeHtml(s.name) + '</h2><p class="text-muted lh-lg">' + escapeHtml(p.overview || s.tagline || '-') + '</p><hr><h3 class="h6 fw-bold">Visi</h3><p class="text-muted">' + escapeHtml(p.vision || '-') + '</p>' : '') +
@@ -1001,19 +1012,49 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
       '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap</label><input name="address" value="' + escapeHtml(s.address || '') + '" class="form-control form-control-sm"></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Kepala Sekolah</label><input name="principal_name" value="' + escapeHtml(s.principal_name || '') + '" class="form-control form-control-sm"></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">NIP Kepala Sekolah</label><input name="principal_nip" value="' + escapeHtml(s.principal_nip || '') + '" class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">URL Foto Kepala Sekolah</label><input name="principal_photo_url" value="' + escapeHtml(s.principal_photo_url || '') + '" placeholder="https://..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Atau Upload Foto Kepala Sekolah (public-media)</label><input name="principal_photo_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Sambutan Kepala Sekolah</label><textarea name="principal_greeting" rows="3" class="form-control form-control-sm">' + escapeHtml(s.principal_greeting || '') + '</textarea></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">URL Logo Sekolah</label><input name="logo_url" value="' + escapeHtml(s.logo_url || '') + '" placeholder="https://..." class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">URL Embed Peta (iframe src)</label><input name="map_embed_url" value="' + escapeHtml(s.map_embed_url || '') + '" placeholder="https://www.google.com/maps/embed?..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Atau Upload Logo Sekolah (public-media)</label><input name="logo_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">URL Embed Peta (iframe src)</label><input name="map_embed_url" value="' + escapeHtml(s.map_embed_url || '') + '" placeholder="https://www.google.com/maps/embed?..." class="form-control form-control-sm"></div>' +
       '<div class="col-12"><button type="submit" class="btn btn-primary fw-semibold px-4">Simpan Identitas Sekolah</button></div></div></form>';
     document.getElementById('formIdentitas').addEventListener('submit', async function (e) {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const payload = Object.fromEntries(fd.entries());
+      const logoFile = fd.get('logo_file');
+      const photoFile = fd.get('principal_photo_file');
+      const payload = {
+        name: fd.get('name'),
+        level: fd.get('level'),
+        npsn: fd.get('npsn'),
+        accreditation: fd.get('accreditation'),
+        tagline: fd.get('tagline'),
+        email: fd.get('email'),
+        phone: fd.get('phone'),
+        primary_color: fd.get('primary_color'),
+        address: fd.get('address'),
+        principal_name: fd.get('principal_name'),
+        principal_nip: fd.get('principal_nip'),
+        principal_photo_url: fd.get('principal_photo_url'),
+        principal_greeting: fd.get('principal_greeting'),
+        logo_url: fd.get('logo_url'),
+        map_embed_url: fd.get('map_embed_url'),
+      };
+      if (logoFile && logoFile.size > 0) {
+        try { payload.logo_url = (await uploadPublicMedia(logoFile, 'branding')).publicUrl; }
+        catch (err) { showToast('Upload logo gagal: ' + err.message, 'warning'); }
+      }
+      if (photoFile && photoFile.size > 0) {
+        try { payload.principal_photo_url = (await uploadPublicMedia(photoFile, 'principal')).publicUrl; }
+        catch (err) { showToast('Upload foto gagal: ' + err.message, 'warning'); }
+      }
       const { error } = await supabase.from('schools').update(payload).eq('id', sid);
       if (error) return showToast('Gagal menyimpan: ' + error.message, 'danger');
       await logAudit(profile, 'UPDATE', 'Identitas Sekolah', 'Memperbarui identitas ' + payload.name);
-      showToast('Identitas sekolah berhasil diperbarui!', 'success');
-      await onRefreshData();
+      showToast('Identitas sekolah berhasil disimpan permanen ke Supabase!', 'success');
+      const fresh = await onRefreshData();
+      if (fresh) Object.assign(data, fresh);
     });
     return;
   }
@@ -1021,6 +1062,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
   // 3. PROFIL SEKOLAH
   if (mod === 'profil') {
     const p = data.profile || {};
+    const pp = p.principal_profile || {};
     body.innerHTML =
       '<form id="formProfil" class="card border-0 shadow-sm p-4"><div class="row g-3">' +
       '<div class="col-12"><label class="form-label small fw-semibold">Profil Singkat</label><textarea name="overview" rows="3" class="form-control form-control-sm">' + escapeHtml(p.overview || '') + '</textarea></div>' +
@@ -1028,6 +1070,10 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
       '<div class="col-12"><label class="form-label small fw-semibold">Visi</label><textarea name="vision" rows="2" class="form-control form-control-sm">' + escapeHtml(p.vision || '') + '</textarea></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Misi (1 poin per baris)</label><textarea name="mission" rows="4" class="form-control form-control-sm">' + escapeHtml((Array.isArray(p.mission) ? p.mission : []).join('\\n')) + '</textarea></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Program Akademik</label><textarea name="academic_program" rows="3" class="form-control form-control-sm">' + escapeHtml(p.academic_program || '') + '</textarea></div>' +
+      '<div class="col-12 border-top pt-3 mt-2"><h2 class="h6 fw-bold mb-1">Profil Kepala Sekolah</h2><p class="small text-muted mb-0">Ditampilkan pada halaman publik <strong>Profil → Kepala Sekolah</strong>.</p></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Riwayat Pendidikan Kepala Sekolah</label><textarea name="principal_education" rows="2" class="form-control form-control-sm">' + escapeHtml(pp.education || '') + '</textarea></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Pengalaman / Ringkasan Karier</label><textarea name="principal_career" rows="3" class="form-control form-control-sm">' + escapeHtml(pp.career_summary || pp.careerSummary || '') + '</textarea></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Motto Kepemimpinan</label><textarea name="principal_motto" rows="2" class="form-control form-control-sm">' + escapeHtml(pp.motto || '') + '</textarea></div>' +
       '<div class="col-12"><button type="submit" class="btn btn-primary fw-semibold px-4">Simpan Profil Sekolah</button></div></div></form>';
     document.getElementById('formProfil').addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -1040,11 +1086,17 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
         vision: fd.get('vision'),
         mission: missionArr,
         academic_program: fd.get('academic_program'),
+        principal_profile: {
+          education: String(fd.get('principal_education') || '').trim(),
+          career_summary: String(fd.get('principal_career') || '').trim(),
+          motto: String(fd.get('principal_motto') || '').trim(),
+        },
       };
       const { error } = await supabase.from('school_profiles').upsert(payload, { onConflict: 'school_id' });
       if (error) return showToast('Gagal menyimpan: ' + error.message, 'danger');
-      showToast('Profil sekolah berhasil disimpan!', 'success');
-      await onRefreshData();
+      showToast('Profil & profil kepala sekolah berhasil disimpan permanen ke Supabase!', 'success');
+      const fresh = await onRefreshData();
+      if (fresh) Object.assign(data, fresh);
     });
     return;
   }
@@ -1350,6 +1402,7 @@ function renderApp() {
       renderPublicLayout();
     }, async function () {
       portalData = await fetchPortalBootstrap();
+      return portalData;
     });
   } else {
     renderPublicLayout();

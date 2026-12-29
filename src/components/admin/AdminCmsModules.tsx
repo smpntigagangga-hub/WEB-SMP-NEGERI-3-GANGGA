@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bold, Italic, List, Plus, Trash2 } from 'lucide-react';
+import { compressImageFile } from '../../core/imageCompress';
 import { usePortalStore } from '../../core/store';
 import { ASSET_HERO_CAMPUS, ASSET_OLYMPIAD } from '../../core/seedData';
 import type { NewsArticle } from '../../core/types';
@@ -200,12 +201,15 @@ export const AdminCmsModules: React.FC<AdminCmsModulesProps> = ({ mode }) => {
             <input
               type="file"
               accept="image/*"
-              onChange={(e) => {
+              onChange={async (e) => {
                 const f = e.target.files?.[0];
                 if (!f) return;
-                const r = new FileReader();
-                r.onload = () => typeof r.result === 'string' && setNewsThumb(r.result);
-                r.readAsDataURL(f);
+                try {
+                  const dataUrl = await compressImageFile(f, { maxDimension: 900, quality: 0.76 });
+                  setNewsThumb(dataUrl);
+                } catch (err) {
+                  showToast('error', err instanceof Error ? err.message : 'Gagal memproses gambar.');
+                }
               }}
               className="text-xs text-slate-600"
             />

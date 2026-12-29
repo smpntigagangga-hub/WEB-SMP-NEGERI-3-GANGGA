@@ -525,32 +525,57 @@ BEGIN
 END $$;
 
 -- Kebijakan Baca Publik untuk konten publik sekolah
+DROP POLICY IF EXISTS "public_read_schools" ON public.schools;
 CREATE POLICY "public_read_schools" ON public.schools FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_profiles" ON public.school_profiles;
 CREATE POLICY "public_read_profiles" ON public.school_profiles FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_menus" ON public.menus;
 CREATE POLICY "public_read_menus" ON public.menus FOR SELECT USING (is_active = true);
+DROP POLICY IF EXISTS "public_read_news" ON public.news;
 CREATE POLICY "public_read_news" ON public.news FOR SELECT USING (status = 'Published' OR public.current_user_role() IN ('super_admin','admin_sekolah','editor'));
+DROP POLICY IF EXISTS "public_read_announcements" ON public.announcements;
 CREATE POLICY "public_read_announcements" ON public.announcements FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_agendas" ON public.agendas;
 CREATE POLICY "public_read_agendas" ON public.agendas FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_teachers" ON public.teachers;
 CREATE POLICY "public_read_teachers" ON public.teachers FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_classes" ON public.classes;
 CREATE POLICY "public_read_classes" ON public.classes FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_achievements" ON public.achievements;
 CREATE POLICY "public_read_achievements" ON public.achievements FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_extracurriculars" ON public.extracurriculars;
 CREATE POLICY "public_read_extracurriculars" ON public.extracurriculars FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_facilities" ON public.facilities;
 CREATE POLICY "public_read_facilities" ON public.facilities FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_galleries" ON public.galleries;
 CREATE POLICY "public_read_galleries" ON public.galleries FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_gallery_images" ON public.gallery_images;
 CREATE POLICY "public_read_gallery_images" ON public.gallery_images FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_documents" ON public.documents;
 CREATE POLICY "public_read_documents" ON public.documents FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_ppdb_periods" ON public.ppdb_periods;
 CREATE POLICY "public_read_ppdb_periods" ON public.ppdb_periods FOR SELECT USING (true);
+DROP POLICY IF EXISTS "public_read_ppdb_results" ON public.ppdb_results;
 CREATE POLICY "public_read_ppdb_results" ON public.ppdb_results FOR SELECT USING (decision = 'Lulus seleksi' OR public.current_user_role() IN ('super_admin','admin_sekolah','panitia_ppdb'));
 
 -- Kebijakan Tulis Berbasis 5 Role RBAC
+DROP POLICY IF EXISTS "admin_manage_schools" ON public.schools;
 CREATE POLICY "admin_manage_schools" ON public.schools FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah'));
+DROP POLICY IF EXISTS "cms_manage_news" ON public.news;
 CREATE POLICY "cms_manage_news" ON public.news FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah','editor'));
+DROP POLICY IF EXISTS "operator_manage_students" ON public.students;
 CREATE POLICY "operator_manage_students" ON public.students FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah','operator'));
+DROP POLICY IF EXISTS "operator_manage_teachers" ON public.teachers;
 CREATE POLICY "operator_manage_teachers" ON public.teachers FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah','operator'));
+DROP POLICY IF EXISTS "ppdb_insert_public" ON public.ppdb_applicants;
 CREATE POLICY "ppdb_insert_public" ON public.ppdb_applicants FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "ppdb_manage_committee" ON public.ppdb_applicants;
 CREATE POLICY "ppdb_manage_committee" ON public.ppdb_applicants FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah','panitia_ppdb'));
+DROP POLICY IF EXISTS "ppdb_docs_committee" ON public.ppdb_documents;
 CREATE POLICY "ppdb_docs_committee" ON public.ppdb_documents FOR ALL USING (public.current_user_role() IN ('super_admin','admin_sekolah','panitia_ppdb'));
+DROP POLICY IF EXISTS "superadmin_manage_users" ON public.users;
 CREATE POLICY "superadmin_manage_users" ON public.users FOR ALL USING (public.current_user_role() = 'super_admin');
+DROP POLICY IF EXISTS "superadmin_read_audit" ON public.activity_logs;
 CREATE POLICY "superadmin_read_audit" ON public.activity_logs FOR SELECT USING (public.current_user_role() IN ('super_admin','admin_sekolah'));
 
 -- Storage Buckets & Policies (public-media & ppdb-documents privat)
@@ -684,19 +709,21 @@ CREATE POLICY "ppdb_docs_insert_public" ON storage.objects FOR INSERT WITH CHECK
 DROP POLICY IF EXISTS "ppdb_docs_read_admin" ON storage.objects;
 CREATE POLICY "ppdb_docs_read_admin" ON storage.objects FOR SELECT USING (bucket_id = 'ppdb-documents' AND auth.uid() IS NOT NULL);
 
--- 4. Seed konten awal bila tabel masih kosong
+-- 4. Seed konten awal bila tabel masih kosong (aman dengan cast tipe PostgreSQL & school_id dinamis)
 INSERT INTO public.school_profiles (school_id, overview, history, vision, mission, academic_program)
-SELECT 1,
+SELECT s.id,
   'Portal resmi sekolah terpadu untuk layanan informasi akademik, berita, prestasi, galeri, dan PPDB Online.',
   'Sekolah kami berkomitmen menghadirkan layanan pendidikan berkualitas, inklusif, dan berbasis karakter Pancasila.',
   'Terwujudnya peserta didik yang beriman, berkarakter, berprestasi, dan berwawasan global.',
   '["Menyelenggarakan pembelajaran aktif, kreatif, dan menyenangkan.","Mengembangkan budaya literasi, riset, dan teknologi digital.","Membina karakter disiplin, jujur, dan peduli lingkungan."]'::jsonb,
   'Implementasi Kurikulum Merdeka dengan penguatan proyek profil pelajar Pancasila dan kegiatan ekstrakurikuler.'
-WHERE NOT EXISTS (SELECT 1 FROM public.school_profiles WHERE school_id = 1);
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+WHERE NOT EXISTS (SELECT 1 FROM public.school_profiles WHERE school_id = s.id);
 
 INSERT INTO public.menus (school_id, parent_id, label, target_page, sort_order, is_active)
-SELECT 1, NULL, v.label, v.target_page, v.sort_order, true
-FROM (VALUES
+SELECT s.id, NULL::BIGINT, v.label, v.target_page, v.sort_order::INT, true
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+CROSS JOIN (VALUES
   ('Beranda', 'beranda', 1),
   ('Profil', 'profil', 2),
   ('Visi & Misi', 'visi-misi', 3),
@@ -710,37 +737,47 @@ FROM (VALUES
   ('Download', 'download', 11),
   ('Kontak', 'kontak', 12)
 ) AS v(label, target_page, sort_order)
-WHERE NOT EXISTS (SELECT 1 FROM public.menus WHERE school_id = 1);
+WHERE NOT EXISTS (SELECT 1 FROM public.menus WHERE school_id = s.id);
 
 INSERT INTO public.ppdb_periods (school_id, academic_year, title, is_open, start_date, end_date, announcement_date, total_quota, tracks, requirements)
-SELECT 1, '2026/2027', 'PPDB Online Tahun Pelajaran 2026/2027', true, '2026-07-01', '2026-07-20', '2026-07-23', 300,
+SELECT s.id, '2026/2027', 'PPDB Online Tahun Pelajaran 2026/2027', true, '2026-07-01'::DATE, '2026-07-20'::DATE, '2026-07-23'::DATE, 300,
   '[{"name":"Zonasi","quota":150},{"name":"Prestasi","quota":90},{"name":"Afirmasi","quota":45},{"name":"Perpindahan Orang Tua","quota":15}]'::jsonb,
   '["Scan/Foto Kartu Keluarga (KK)","Scan/Foto Rapor / Surat Keterangan Lulus","Pas Foto terbaru 3x4","Sertifikat prestasi (khusus jalur Prestasi)"]'::jsonb
-WHERE NOT EXISTS (SELECT 1 FROM public.ppdb_periods WHERE school_id = 1);
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+WHERE NOT EXISTS (SELECT 1 FROM public.ppdb_periods WHERE school_id = s.id);
 
 INSERT INTO public.news_categories (school_id, name, slug)
-VALUES (1, 'Berita Sekolah', 'berita-sekolah'), (1, 'Akademik', 'akademik'), (1, 'Prestasi', 'prestasi')
+SELECT s.id, c.name, c.slug
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+CROSS JOIN (VALUES
+  ('Berita Sekolah', 'berita-sekolah'),
+  ('Akademik', 'akademik'),
+  ('Prestasi', 'prestasi')
+) AS c(name, slug)
 ON CONFLICT (school_id, slug) DO NOTHING;
 
 INSERT INTO public.news (school_id, category_id, title, slug, excerpt, content, status, published_at)
-SELECT 1, (SELECT id FROM public.news_categories WHERE school_id = 1 LIMIT 1),
+SELECT s.id, (SELECT id FROM public.news_categories WHERE school_id = s.id ORDER BY id LIMIT 1),
   'Selamat Datang di Portal Resmi Sekolah',
   'selamat-datang-portal-resmi',
   'Portal sekolah resmi kini aktif dengan informasi akademik, pengumuman, galeri, dan layanan PPDB Online.',
   'Melalui portal resmi ini, peserta didik, orang tua, guru, dan masyarakat dapat mengakses informasi sekolah terbaru, jadwal kegiatan, dokumen resmi, serta pendaftaran PPDB Online dengan mudah dan transparan.',
   'Published', NOW()
-WHERE NOT EXISTS (SELECT 1 FROM public.news WHERE school_id = 1);
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+WHERE NOT EXISTS (SELECT 1 FROM public.news WHERE school_id = s.id);
 
 INSERT INTO public.announcements (school_id, title, category, content, published_at, is_pinned)
-SELECT 1, 'Pendaftaran PPDB Online TA 2026/2027 Dibuka', 'PPDB',
+SELECT s.id, 'Pendaftaran PPDB Online TA 2026/2027 Dibuka', 'PPDB',
   'Pendaftaran peserta didik baru dilakukan secara daring melalui menu PPDB Online pada portal resmi sekolah ini.',
   CURRENT_DATE, true
-WHERE NOT EXISTS (SELECT 1 FROM public.announcements WHERE school_id = 1);
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+WHERE NOT EXISTS (SELECT 1 FROM public.announcements WHERE school_id = s.id);
 
 INSERT INTO public.agendas (school_id, title, agenda_type, start_date, end_date, location, description)
-SELECT 1, 'Pendaftaran & Verifikasi PPDB Online', 'Kalender Pendidikan', CURRENT_DATE, CURRENT_DATE + 14,
+SELECT s.id, 'Pendaftaran & Verifikasi PPDB Online', 'Kalender Pendidikan', CURRENT_DATE, CURRENT_DATE + 14,
   'Portal PPDB Online & Ruang Layanan Sekolah', 'Tahap pendaftaran daring dan verifikasi berkas calon peserta didik baru.'
-WHERE NOT EXISTS (SELECT 1 FROM public.agendas WHERE school_id = 1);
+FROM (SELECT id FROM public.schools ORDER BY id LIMIT 1) s
+WHERE NOT EXISTS (SELECT 1 FROM public.agendas WHERE school_id = s.id);
 `;
 }
 
