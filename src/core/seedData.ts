@@ -1,11 +1,16 @@
 import { ROLE_DEFINITIONS } from './rbac';
 import type { PortalDatabase } from './types';
+import heroCampusImg from '../assets/images/hero_school_campus_1798542630611.jpg';
+import heroLabImg from '../assets/images/hero_science_lab_1798542631776.jpg';
+import principalImg from '../assets/images/principal_portrait_1798542632579.jpg';
+import olympiadImg from '../assets/images/news_olympiad_1798542630742.jpg';
+import libraryImg from '../assets/images/gallery_library_1798542632721.jpg';
 
-export const ASSET_HERO_CAMPUS = '/src/assets/images/hero_school_campus_1798542630611.jpg';
-export const ASSET_HERO_LAB = '/src/assets/images/hero_science_lab_1798542631776.jpg';
-export const ASSET_PRINCIPAL = '/src/assets/images/principal_portrait_1798542632579.jpg';
-export const ASSET_OLYMPIAD = '/src/assets/images/news_olympiad_1798542630742.jpg';
-export const ASSET_LIBRARY = '/src/assets/images/gallery_library_1798542632721.jpg';
+export const ASSET_HERO_CAMPUS = heroCampusImg;
+export const ASSET_HERO_LAB = heroLabImg;
+export const ASSET_PRINCIPAL = principalImg;
+export const ASSET_OLYMPIAD = olympiadImg;
+export const ASSET_LIBRARY = libraryImg;
 
 export function createSeedDatabase(): PortalDatabase {
   return {
