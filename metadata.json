@@ -1,0 +1,6 @@
+{
+  "name": "School Portal CMS v1.0 Fix",
+  "description": "Portal sekolah universal terintegrasi untuk SD, SMP, SMA, SMK, MTs, dan MA dengan 22 halaman publik, 26 modul SaaS Admin RBAC, PPDB Online end-to-end, dan 4 paket deploy siap pakai.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

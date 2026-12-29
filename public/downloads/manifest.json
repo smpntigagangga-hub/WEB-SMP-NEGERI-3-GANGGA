@@ -1,0 +1,117 @@
+{
+  "generatedAt": "2026-12-29T13:14:38.997Z",
+  "version": "1.0 Fix",
+  "tablesCount": 31,
+  "phpLintedWithCli": false,
+  "packages": [
+    {
+      "id": "canvas",
+      "fileName": "school-portal-cms-canvas.html",
+      "title": "Aplikasi Single-File Gemini Canvas",
+      "stack": "HTML5 · Bootstrap 5 · Chart.js · localStorage",
+      "description": "Aplikasi satu berkas HTML5 siap buka langsung di browser atau Gemini Canvas tanpa server, lengkap dengan seed data, 5 role RBAC, PPDB Online, Backup JSON, CSV, dan Print-to-PDF.",
+      "highlights": [
+        "Header 2 baris desktop + auto-dropdown Lainnya (>8 menu)",
+        "Mobile Offcanvas Drawer Bootstrap 5 scrollable mulus",
+        "5 Role Switcher RBAC + Backup/Restore JSON & Reset Demo"
+      ],
+      "fileCount": 1,
+      "sizeBytes": 35461,
+      "auditPassed": true,
+      "sampleFiles": [
+        "school-portal-cms-canvas.html"
+      ]
+    },
+    {
+      "id": "supabase",
+      "fileName": "school-portal-cms-supabase-github.zip",
+      "title": "Paket 1 — Mode Supabase + GitHub Pages",
+      "stack": "Vanilla ES Modules · PostgreSQL 31 Tabel · RLS · Signed URL",
+      "description": "Frontend statis tanpa build step siap push ke GitHub Pages (root maupun subfolder repo), terhubung ke Supabase Auth, PostgreSQL 31 tabel + RLS, dan 2 bucket Storage aman.",
+      "highlights": [
+        "supabase/schema_postgresql.sql (31 tabel multi-school + RLS 5 role)",
+        "Bucket public-media & ppdb-documents privat (Signed URL)",
+        "Konfigurasi 1 file (js/config.js) + README_SUPABASE_GITHUB.md"
+      ],
+      "fileCount": 15,
+      "sizeBytes": 39079,
+      "auditPassed": true,
+      "sampleFiles": [
+        ".nojekyll",
+        "js/config.js",
+        "js/supabaseClient.js",
+        "js/uiHelpers.js",
+        "js/auth.js",
+        "js/storage.js",
+        "js/ppdb.js",
+        "js/publicApp.js",
+        "js/adminApp.js",
+        "js/main.js",
+        "css/style.css",
+        "index.html",
+        "supabase/schema_postgresql.sql",
+        "supabase/upgrade_policies_and_seed.sql",
+        "README_SUPABASE_GITHUB.md"
+      ]
+    },
+    {
+      "id": "gas",
+      "fileName": "school-portal-cms-gas.zip",
+      "title": "Paket 2 — Mode Google Apps Script (GAS)",
+      "stack": "Google Apps Script · 31 Google Sheets · Google Drive",
+      "description": "Backend modular 8 file .gs dengan setupDatabase() otomatis 31 tab Google Sheets, LockService, CacheService, SHA-256+salt auth, rate limiting, dan folder privat Drive untuk berkas PPDB.",
+      "highlights": [
+        "8 modul .gs terpisah + appsscript.json + HtmlService template",
+        "setupDatabase() otomatis 31 sheet + LockService & CacheService",
+        "Folder Drive publik & privat PPDB + panduan Editor & clasp"
+      ],
+      "fileCount": 13,
+      "sizeBytes": 10953,
+      "auditPassed": true,
+      "sampleFiles": [
+        "appsscript.json",
+        "Code.gs",
+        "Database.gs",
+        "Auth.gs",
+        "CmsService.gs",
+        "SchoolDataService.gs",
+        "PpdbService.gs",
+        "MediaService.gs",
+        "BackupService.gs",
+        "styles.html",
+        "scripts.html",
+        "index.html",
+        "README_GAS.md"
+      ]
+    },
+    {
+      "id": "cpanel",
+      "fileName": "school-portal-cms-cpanel-mysql.zip",
+      "title": "Paket 3 — Mode Hosting cPanel + MySQL",
+      "stack": "PHP Native 8.x · MySQL 8.x InnoDB · PDO · Zero Composer",
+      "description": "MVC PHP Native lengkap tanpa framework/Composer: 14 kelas Core, 6 Public + 28 Admin Controllers, 29 Models, 31 tabel MySQL, install.php otomatis, kompatibel root & subfolder cPanel.",
+      "highlights": [
+        "14 Core (PDO, CSRF, GD Thumbnail, Excel ZipArchive, Pure-PHP PDF, Backup SQL)",
+        "6 Public + 28 Admin Controllers + 29 Models + 0 path root hardcoded",
+        "install.php (storage/installed.lock) + .htaccess hardening + 6 panduan docs/"
+      ],
+      "fileCount": 103,
+      "sizeBytes": 51853,
+      "auditPassed": true,
+      "sampleFiles": [
+        "index.php",
+        "install.php",
+        ".htaccess",
+        "config/app.php",
+        "config/database.php",
+        "database/school_portal_cms_final.sql",
+        "app/Core/Database.php (+13 kelas Core lainnya)",
+        "app/Controllers/Public/ (6 Controllers)",
+        "app/Controllers/Admin/ (28 Controllers)",
+        "app/Models/ (29 Models)",
+        "uploads/.htaccess & storage/ppdb/.htaccess",
+        "docs/ (6 file panduan lengkap)"
+      ]
+    }
+  ]
+}
