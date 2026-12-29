@@ -16,6 +16,11 @@ export const AdminIdentityAndProfile: React.FC<AdminIdentityAndProfileProps> = (
   const [profileForm, setProfileForm] = useState({
     ...db.profile,
     missionText: db.profile.mission.join('\n'),
+    principalProfile: {
+      education: db.profile.principalProfile?.education ?? '',
+      careerSummary: db.profile.principalProfile?.careerSummary ?? '',
+      motto: db.profile.principalProfile?.motto ?? '',
+    },
   });
   const [settingsForm, setSettingsForm] = useState(db.settings);
 
@@ -30,6 +35,22 @@ export const AdminIdentityAndProfile: React.FC<AdminIdentityAndProfileProps> = (
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setSchoolForm((prev) => ({ ...prev, logoUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handlePrincipalPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1_500_000) {
+      showToast('error', 'Ukuran foto kepala sekolah maksimal 1.5 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSchoolForm((prev) => ({ ...prev, principalPhotoUrl: reader.result as string }));
       }
     };
     reader.readAsDataURL(file);
@@ -262,6 +283,30 @@ export const AdminIdentityAndProfile: React.FC<AdminIdentityAndProfileProps> = (
               className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg"
             />
           </div>
+          <div>
+            <label htmlFor="id-principal-nip" className="block text-xs font-semibold text-slate-700 mb-1">
+              NIP Kepala Sekolah
+            </label>
+            <input
+              id="id-principal-nip"
+              type="text"
+              value={schoolForm.principalNip}
+              onChange={(e) => setSchoolForm({ ...schoolForm, principalNip: e.target.value })}
+              className="w-full h-10 px-3 text-sm font-mono-num border border-slate-300 rounded-lg"
+            />
+          </div>
+          <div className="md:col-span-2">
+            <label htmlFor="id-principal-photo" className="block text-xs font-semibold text-slate-700 mb-1">
+              Foto Kepala Sekolah (Unggah Gambar maks. 1.5 MB)
+            </label>
+            <input
+              id="id-principal-photo"
+              type="file"
+              accept="image/*"
+              onChange={handlePrincipalPhotoUpload}
+              className="w-full text-xs text-slate-600 border border-slate-300 rounded-lg p-2"
+            />
+          </div>
 
           <div className="lg:col-span-3">
             <label htmlFor="id-address" className="block text-xs font-semibold text-slate-700 mb-1">
@@ -398,6 +443,75 @@ export const AdminIdentityAndProfile: React.FC<AdminIdentityAndProfileProps> = (
               onChange={(e) => setProfileForm({ ...profileForm, academicProgram: e.target.value })}
               className="w-full p-3 text-sm border border-slate-300 rounded-lg"
             />
+          </div>
+
+          <div className="border-t border-slate-200 pt-5 space-y-4">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Profil Kepala Sekolah</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Tampil di halaman publik <strong>Profil → Kepala Sekolah</strong>.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="prof-head-edu" className="block text-xs font-semibold text-slate-700 mb-1">
+                Riwayat Pendidikan Kepala Sekolah
+              </label>
+              <textarea
+                id="prof-head-edu"
+                rows={2}
+                value={profileForm.principalProfile.education}
+                onChange={(e) =>
+                  setProfileForm({
+                    ...profileForm,
+                    principalProfile: {
+                      ...profileForm.principalProfile,
+                      education: e.target.value,
+                    },
+                  })
+                }
+                className="w-full p-3 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label htmlFor="prof-head-exp" className="block text-xs font-semibold text-slate-700 mb-1">
+                Pengalaman / Ringkasan Karier Kepala Sekolah
+              </label>
+              <textarea
+                id="prof-head-exp"
+                rows={3}
+                value={profileForm.principalProfile.careerSummary}
+                onChange={(e) =>
+                  setProfileForm({
+                    ...profileForm,
+                    principalProfile: {
+                      ...profileForm.principalProfile,
+                      careerSummary: e.target.value,
+                    },
+                  })
+                }
+                className="w-full p-3 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label htmlFor="prof-head-motto" className="block text-xs font-semibold text-slate-700 mb-1">
+                Motto Kepemimpinan
+              </label>
+              <textarea
+                id="prof-head-motto"
+                rows={2}
+                value={profileForm.principalProfile.motto}
+                onChange={(e) =>
+                  setProfileForm({
+                    ...profileForm,
+                    principalProfile: {
+                      ...profileForm.principalProfile,
+                      motto: e.target.value,
+                    },
+                  })
+                }
+                className="w-full p-3 text-sm border border-slate-300 rounded-lg"
+              />
+            </div>
           </div>
         </div>
       </form>
