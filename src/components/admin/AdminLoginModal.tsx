@@ -20,11 +20,8 @@ async function hashDemoPassword(salt: string, plain: string): Promise<string> {
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onClose, onSuccess }) => {
   const { db, updateDb, loginAsUser, showToast } = usePortalStore();
-  const defaultAdminEmail =
-    db.users.find((u) => u.roleCode === 'super_admin' && u.status === 'Aktif')?.email ??
-    'smpntigagangga@gmail.com';
-  const [email, setEmail] = useState(defaultAdminEmail);
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -132,6 +129,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onClose, onSuc
                 id="login-email"
                 type="email"
                 required
+                autoComplete="email"
+                placeholder="Masukkan email pengguna"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
@@ -145,11 +144,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ onClose, onSuc
                 id="login-pass"
                 type="password"
                 required
+                autoComplete="current-password"
+                placeholder="Masukkan kata sandi"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full h-10 px-3 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
               />
-              <p className="text-[11px] text-slate-500 mt-1">Kata sandi demo: admin123</p>
             </div>
             <button
               type="submit"
