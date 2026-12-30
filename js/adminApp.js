@@ -3,7 +3,7 @@ import { SUPABASE_CONFIG } from './config.js';
 import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
-import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
+import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
 import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
 
 const ADMIN_MODULES = [
@@ -66,13 +66,15 @@ const CRUD_CONFIG = {
     { name: 'gender', label: 'L/P', value: 'L' },
     { name: 'subject', label: 'Mata Pelajaran', required: true },
     { name: 'employment_status', label: 'Status (PNS/PPPK/Honorer)', value: 'PNS' },
-  ] },
+    { name: 'photo_url', label: 'URL Foto Guru (atau unggah file di bawah)', fullWidth: true },
+  ], hasImageUpload: true, imageField: 'photo_url', showPhotoThumb: true },
   tendik: { table: 'staff', title: 'Tenaga Kependidikan', cols: ['name', 'position', 'unit', 'employment_status'], fields: [
     { name: 'name', label: 'Nama Lengkap', required: true },
     { name: 'position', label: 'Jabatan', required: true },
     { name: 'unit', label: 'Unit Kerja' },
     { name: 'employment_status', label: 'Status', value: 'PPPK' },
-  ] },
+    { name: 'photo_url', label: 'URL Foto Tendik (atau unggah file di bawah)', fullWidth: true },
+  ], hasImageUpload: true, imageField: 'photo_url', showPhotoThumb: true },
   siswa: { table: 'students', title: 'Data Siswa', cols: ['nisn', 'name', 'grade_level', 'status'], fields: [
     { name: 'nisn', label: 'NISN (10 digit)', required: true },
     { name: 'name', label: 'Nama Lengkap', required: true },
@@ -770,30 +772,89 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       '</div><div class="row g-3">' +
       cfg.fields.map(function (f) {
         const val = fieldVal(f);
-        return '<div class="' + (f.type === 'textarea' ? 'col-12' : 'col-md-6') + '"><label class="form-label small fw-semibold">' + escapeHtml(f.label) + '</label>' +
+        return '<div class="' + (f.type === 'textarea' || f.fullWidth ? 'col-12' : 'col-md-6') + '"><label class="form-label small fw-semibold">' + escapeHtml(f.label) + '</label>' +
           (f.type === 'textarea'
             ? '<textarea name="' + f.name + '" rows="3"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm">' + escapeHtml(val) + '</textarea>'
             : '<input name="' + f.name + '" type="' + (f.type || 'text') + '" value="' + escapeHtml(val) + '"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm">') + '</div>';
       }).join('') +
-      (cfg.hasImageUpload ? '<div class="col-12"><label class="form-label small fw-semibold">Atau Upload File Gambar ke Bucket public-media</label><input name="upload_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' : '') +
+      (cfg.hasImageUpload
+        ? (cfg.showPhotoThumb
+          ? '<div class="col-12"><div class="d-flex flex-wrap align-items-center gap-3 p-3 rounded-3 border bg-light bg-opacity-50">' +
+            '<div class="crud-photo-preview-box" id="crudPhotoPreviewBox">' +
+            (initialEdit && sanitizeUrl(initialEdit[cfg.imageField || 'photo_url'])
+              ? '<img src="' + escapeHtml(sanitizeUrl(initialEdit[cfg.imageField || 'photo_url'])) + '" alt="Pratinjau foto" id="crudPhotoPreviewImg">'
+              : '<i class="bi bi-person-bounding-box fs-3 text-muted" id="crudPhotoPreviewIcon"></i>') +
+            '</div>' +
+            '<div class="flex-grow-1" style="min-width:220px">' +
+            '<label class="form-label small fw-semibold mb-1">Unggah Foto (JPG / PNG / WEBP, maks. 5 MB)</label>' +
+            '<input name="upload_file" id="crudPhotoFileInput" type="file" accept="image/*" class="form-control form-control-sm">' +
+            '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">' +
+            '<div class="text-muted" style="font-size:11.5px">Foto otomatis tersimpan ke Supabase Storage &amp; tampil di halaman publik Guru &amp; Tendik.</div>' +
+            '<button type="button" id="btnClearCrudPhoto" class="btn btn-outline-secondary btn-sm py-0' + (initialEdit && initialEdit[cfg.imageField || 'photo_url'] ? '' : ' d-none') + '">Hapus Foto</button>' +
+            '</div></div></div></div>'
+          : '<div class="col-12"><label class="form-label small fw-semibold">Atau Upload File Gambar ke Bucket public-media</label><input name="upload_file" type="file" accept="image/*" class="form-control form-control-sm"></div>')
+        : '') +
       '<div class="col-12 d-flex gap-2">' +
       '<button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">' + (initialEdit ? 'Simpan Perubahan' : 'Simpan Data') + '</button>' +
       (initialEdit ? '<button type="button" id="btnCancelCrudEdit2" class="btn btn-outline-secondary btn-sm">Batal</button>' : '') +
       '</div></div></form>' +
       '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr>' +
+      (cfg.showPhotoThumb ? '<th style="width:60px">Foto</th>' : '') +
       cfg.cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '<th class="text-end">Aksi</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
-        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
+        const thumbUrl = cfg.showPhotoThumb ? sanitizeUrl(r[cfg.imageField || 'photo_url']) : '';
+        const thumbCell = cfg.showPhotoThumb
+          ? '<td>' + (thumbUrl
+              ? '<img src="' + escapeHtml(thumbUrl) + '" alt="' + escapeHtml(r.name || '') + '" class="crud-photo-thumb">'
+              : '<span class="crud-photo-fallback">' + escapeHtml(getInitials(r.name)) + '</span>') + '</td>'
+          : '';
+        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + thumbCell + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
           '<td class="text-end text-nowrap">' +
           '<button type="button" data-edit-id="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
           '<button type="button" data-del-id="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
-      }).join('') : '<tr><td colspan="' + (cfg.cols.length + 1) + '" class="text-center text-muted py-4">Belum ada data.</td></tr>') + '</tbody></table></div></div>';
+      }).join('') : '<tr><td colspan="' + (cfg.cols.length + (cfg.showPhotoThumb ? 2 : 1)) + '" class="text-center text-muted py-4">Belum ada data.</td></tr>') + '</tbody></table></div></div>';
 
     const cancelCrud = function () {
+      if (crudLocalPreviewUrl) URL.revokeObjectURL(crudLocalPreviewUrl);
       renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
     };
     document.getElementById('btnCancelCrudEdit')?.addEventListener('click', cancelCrud);
     document.getElementById('btnCancelCrudEdit2')?.addEventListener('click', cancelCrud);
+
+    // Live photo preview for guru & tendik
+    let crudLocalPreviewUrl = '';
+    if (cfg.hasImageUpload && cfg.showPhotoThumb) {
+      const imgFieldName = cfg.imageField || 'photo_url';
+      const photoUrlInput = document.querySelector('#formCrud [name="' + imgFieldName + '"]');
+      const photoFileEl = document.getElementById('crudPhotoFileInput');
+      const previewBox = document.getElementById('crudPhotoPreviewBox');
+      const clearBtn = document.getElementById('btnClearCrudPhoto');
+
+      const syncCrudPhotoPreview = function () {
+        if (!previewBox) return;
+        const src = crudLocalPreviewUrl || sanitizeUrl(photoUrlInput ? photoUrlInput.value : '');
+        if (src) {
+          previewBox.innerHTML = '<img src="' + escapeHtml(src) + '" alt="Pratinjau foto">';
+          clearBtn?.classList.remove('d-none');
+        } else {
+          previewBox.innerHTML = '<i class="bi bi-person-bounding-box fs-3 text-muted"></i>';
+          clearBtn?.classList.add('d-none');
+        }
+      };
+      photoUrlInput?.addEventListener('input', syncCrudPhotoPreview);
+      photoFileEl?.addEventListener('change', function () {
+        if (crudLocalPreviewUrl) { URL.revokeObjectURL(crudLocalPreviewUrl); crudLocalPreviewUrl = ''; }
+        const f = photoFileEl.files && photoFileEl.files[0];
+        if (f) crudLocalPreviewUrl = URL.createObjectURL(f);
+        syncCrudPhotoPreview();
+      });
+      clearBtn?.addEventListener('click', function () {
+        if (crudLocalPreviewUrl) { URL.revokeObjectURL(crudLocalPreviewUrl); crudLocalPreviewUrl = ''; }
+        if (photoFileEl) photoFileEl.value = '';
+        if (photoUrlInput) photoUrlInput.value = '';
+        syncCrudPhotoPreview();
+      });
+    }
 
     // Wire Excel Import UI when available (guru, tendik, siswa)
     if (importCfg) {
@@ -970,10 +1031,11 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       });
       if (cfg.hasImageUpload) {
         const file = fd.get('upload_file');
+        const targetField = cfg.imageField || 'cover_url';
         if (file && file.size > 0) {
           try {
             const up = await uploadPublicMedia(file, mod);
-            payload.cover_url = up.publicUrl;
+            payload[targetField] = up.publicUrl;
           } catch (err) {
             showToast('Upload gagal: ' + err.message, 'warning');
           }
@@ -982,7 +1044,14 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       const res = editingId
         ? await supabase.from(cfg.table).update(payload).eq('id', editingId)
         : await supabase.from(cfg.table).insert(payload);
-      if (res.error) return showToast('Gagal menyimpan: ' + res.error.message, 'danger');
+      if (res.error) {
+        const msg = String(res.error.message || '');
+        if (msg.toLowerCase().includes('photo_url')) {
+          return showToast('Kolom photo_url belum tersedia di database Supabase. Jalankan file supabase/add_photo_url_columns.sql di SQL Editor Supabase lalu simpan ulang.', 'danger');
+        }
+        return showToast('Gagal menyimpan: ' + msg, 'danger');
+      }
+      if (crudLocalPreviewUrl) URL.revokeObjectURL(crudLocalPreviewUrl);
       await logAudit(profile, editingId ? 'UPDATE' : 'CREATE', cfg.title, (editingId ? 'Mengedit ID #' + editingId : 'Menambah data baru'));
       showToast(editingId ? 'Perubahan berhasil disimpan!' : 'Data berhasil ditambahkan!', 'success');
       const fresh = await onRefreshData();

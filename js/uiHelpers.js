@@ -104,6 +104,14 @@ export function slugify(text) {
     .slice(0, 120) || ('item-' + Date.now());
 }
 
+export function getInitials(name) {
+  var clean = String(name || '').replace(/,.*$/, '').replace(/[^a-zA-Z0-9\s]/g, ' ').trim();
+  if (!clean) return 'GT';
+  var parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
 export function toCsv(headers, rows) {
   var esc = function (cell) {
     var s = String(cell ?? '');

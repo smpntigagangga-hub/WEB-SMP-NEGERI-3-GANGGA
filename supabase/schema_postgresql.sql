@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS public.teachers (
   employment_status VARCHAR(30),
   email VARCHAR(150),
   phone VARCHAR(40),
+  photo_url TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -149,6 +150,7 @@ CREATE TABLE IF NOT EXISTS public.staff (
   unit VARCHAR(120),
   employment_status VARCHAR(30),
   phone VARCHAR(40),
+  photo_url TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );

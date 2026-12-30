@@ -1009,6 +1009,96 @@ img {
   border-radius: 0.9rem;
 }
 
+/* ==================== TEACHER & STAFF PHOTOS ==================== */
+.staff-photo-wrap {
+  position: relative;
+  height: 220px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eff6ff 0%, #f0fdfa 100%);
+}
+
+.staff-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  cursor: pointer;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.portal-card-hover:hover .staff-photo-wrap img {
+  transform: scale(1.05);
+}
+
+.staff-avatar-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 2.3rem;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--indigo) 58%, var(--secondary) 100%);
+  letter-spacing: 0.04em;
+}
+
+.staff-avatar-fallback.tendik-tone {
+  background: linear-gradient(135deg, var(--secondary) 0%, #0f766e 58%, var(--primary) 100%);
+}
+
+.staff-status-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.crud-photo-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: top center;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #f1f5f9;
+  display: block;
+}
+
+.crud-photo-fallback {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--primary);
+  background: linear-gradient(135deg, #dbeafe 0%, #ccfbf1 100%);
+  border: 1px solid rgba(29, 78, 216, 0.14);
+}
+
+.crud-photo-preview-box {
+  width: 72px;
+  height: 72px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px dashed rgba(29, 78, 216, 0.28);
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.crud-photo-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
 /* ==================== ADMIN LAYOUT (PRESERVED) ==================== */
 .admin-sidebar {
   width: 260px;

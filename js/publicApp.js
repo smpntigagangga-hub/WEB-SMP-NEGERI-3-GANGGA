@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient.js';
 import { SUPABASE_CONFIG } from './config.js';
-import { escapeHtml, sanitizeUrl, formatDateId, extractYoutubeId, DEFAULT_MENUS, showToast, parseImageWithPos } from './uiHelpers.js';
+import { escapeHtml, sanitizeUrl, formatDateId, getInitials, extractYoutubeId, DEFAULT_MENUS, showToast, parseImageWithPos } from './uiHelpers.js';
 import { submitPpdbApplication } from './ppdb.js';
 
 async function safeSelect(table, builder) {
@@ -459,15 +459,57 @@ export function renderPublicPage(page, data, param, editCtx) {
 
   // GURU & TENDIK
   if (page === 'guru-tendik') {
+    const teacherCards = data.teachers.map(function (t, i) {
+      const photo = sanitizeUrl(t.photo_url);
+      return '<div class="col-6 col-md-4 col-lg-3 reveal reveal-delay-' + ((i % 4) + 1) + '">' +
+        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column">' +
+        '<div class="staff-photo-wrap">' +
+        (photo
+          ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(t.name) + '" loading="lazy" data-lightbox="' + escapeHtml(photo) + '" data-title="' + escapeHtml(t.name + ' — ' + (t.subject || 'Guru')) + '">'
+          : '<div class="staff-avatar-fallback" aria-hidden="true">' + escapeHtml(getInitials(t.name)) + '</div>') +
+        '</div>' +
+        '<div class="p-3 d-flex flex-column flex-grow-1">' +
+        '<div class="fw-bold text-dark small mb-1" style="line-height:1.35">' + escapeHtml(t.name) + '</div>' +
+        '<div class="small fw-semibold mb-1" style="color:var(--primary)">' + escapeHtml(t.subject || '-') + '</div>' +
+        ((t.nip || t.nuptk) ? '<div class="text-muted tabular-nums mb-2" style="font-size:11px">NIP/NUPTK: ' + escapeHtml(t.nip || t.nuptk) + '</div>' : '') +
+        '<div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center gap-1">' +
+        '<span class="staff-status-tag">' + escapeHtml(t.employment_status || 'Guru') + '</span>' +
+        itemEditChip('guru', t.id, 'Edit') +
+        '</div></div></div></div>';
+    }).join('');
+
+    const staffCards = data.staff.map(function (st, i) {
+      const photo = sanitizeUrl(st.photo_url);
+      return '<div class="col-6 col-md-4 col-lg-3 reveal reveal-delay-' + ((i % 4) + 1) + '">' +
+        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column">' +
+        '<div class="staff-photo-wrap">' +
+        (photo
+          ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(st.name) + '" loading="lazy" data-lightbox="' + escapeHtml(photo) + '" data-title="' + escapeHtml(st.name + ' — ' + (st.position || 'Tenaga Kependidikan')) + '">'
+          : '<div class="staff-avatar-fallback tendik-tone" aria-hidden="true">' + escapeHtml(getInitials(st.name)) + '</div>') +
+        '</div>' +
+        '<div class="p-3 d-flex flex-column flex-grow-1">' +
+        '<div class="fw-bold text-dark small mb-1" style="line-height:1.35">' + escapeHtml(st.name) + '</div>' +
+        '<div class="small fw-semibold mb-1" style="color:var(--secondary)">' + escapeHtml(st.position || '-') + '</div>' +
+        (st.unit ? '<div class="text-muted mb-2" style="font-size:11px">Unit: ' + escapeHtml(st.unit) + '</div>' : '') +
+        '<div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center gap-1">' +
+        '<span class="staff-status-tag">' + escapeHtml(st.employment_status || 'Tendik') + '</span>' +
+        itemEditChip('tendik', st.id, 'Edit') +
+        '</div></div></div></div>';
+    }).join('');
+
     return pageHeading('Sumber Daya Pendidik', 'Guru & Tenaga Kependidikan', 'Direktori pendidik dan tenaga kependidikan ' + s.name, bannerEditBtn('guru', 'Kelola Guru')) +
-      '<div class="container py-5"><h2 class="h4 fw-bold mb-3 reveal">Tenaga Pendidik (Guru)</h2>' +
-      (data.teachers.length ? '<div class="portal-card overflow-hidden mb-5 reveal"><div class="table-responsive"><table class="table table-hover table-modern mb-0 small"><thead><tr><th>Nama</th><th>NIP / NUPTK</th><th>Mata Pelajaran</th><th>Status</th></tr></thead><tbody>' +
-      data.teachers.map(function (t) { return '<tr><td class="fw-semibold">' + escapeHtml(t.name) + '</td><td class="tabular-nums">' + escapeHtml(t.nip || t.nuptk || '-') + '</td><td>' + escapeHtml(t.subject) + '</td><td>' + escapeHtml(t.employment_status || '-') + '</td></tr>'; }).join('') +
-      '</tbody></table></div></div>' : emptyBox('Belum ada data guru.')) +
-      '<h2 class="h4 fw-bold mb-3 mt-4 reveal">Tenaga Kependidikan</h2>' +
-      (data.staff.length ? '<div class="portal-card overflow-hidden reveal"><div class="table-responsive"><table class="table table-hover table-modern mb-0 small"><thead><tr><th>Nama</th><th>Jabatan</th><th>Unit</th><th>Status</th></tr></thead><tbody>' +
-      data.staff.map(function (st) { return '<tr><td class="fw-semibold">' + escapeHtml(st.name) + '</td><td>' + escapeHtml(st.position) + '</td><td>' + escapeHtml(st.unit || '-') + '</td><td>' + escapeHtml(st.employment_status || '-') + '</td></tr>'; }).join('') +
-      '</tbody></table></div></div>' : emptyBox('Belum ada data tenaga kependidikan.')) + '</div>';
+      '<div class="container py-5">' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 reveal">' +
+      '<h2 class="h4 fw-bold mb-0">Tenaga Pendidik (Guru)</h2>' +
+      '<span class="small text-muted tabular-nums">' + data.teachers.length + ' guru</span></div>' +
+      (data.teachers.length ? '<div class="row g-3 g-md-4 mb-5">' + teacherCards + '</div>' : '<div class="mb-5">' + emptyBox('Belum ada data guru.') + '</div>') +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 mt-4 reveal">' +
+      '<h2 class="h4 fw-bold mb-0">Tenaga Kependidikan</h2>' +
+      '<div class="d-flex align-items-center gap-2"><span class="small text-muted tabular-nums">' + data.staff.length + ' tendik</span>' +
+      (canEdit('tendik') ? '<button type="button" data-quick-edit="tendik" class="quick-edit-chip"><i class="bi bi-pencil-square"></i>Kelola Tendik</button>' : '') +
+      '</div></div>' +
+      (data.staff.length ? '<div class="row g-3 g-md-4">' + staffCards + '</div>' : emptyBox('Belum ada data tenaga kependidikan.')) +
+      '</div>';
   }
 
   // STATISTIK SISWA & ROMBEL
