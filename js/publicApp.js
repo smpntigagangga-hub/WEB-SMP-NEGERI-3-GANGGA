@@ -46,16 +46,16 @@ export async function fetchPortalBootstrap() {
 
   const school = schools[0] || {
     id: sid,
-    name: 'SMA Negeri 1 Nusantara',
-    level: 'SMA',
+    name: 'SMP Negeri 3 Gangga',
+    level: 'SMP',
     npsn: '20219876',
     accreditation: 'A (Unggul)',
     tagline: 'Unggul dalam Prestasi, Berkarakter Pancasila, dan Berwawasan Global',
     primary_color: '#1d4ed8',
     accent_color: '#38bdf8',
     dark_color: '#0f172a',
-    address: 'Jl. Pendidikan Raya No. 45, Indonesia',
-    phone: '(022) 720-4589',
+    address: 'Gangga, Kabupaten Lombok Utara, Nusa Tenggara Barat',
+    phone: '-',
     email: 'info@sekolah.sch.id',
     principal_name: 'Kepala Sekolah',
     principal_greeting: 'Selamat datang di portal resmi sekolah kami yang menyajikan informasi akademik, berita, prestasi, dan PPDB Online.',
@@ -89,20 +89,40 @@ export function splitDesktopMenus(menus, maxVisible) {
   return { primary: top.slice(0, maxVisible || 8), overflow: top.slice(maxVisible || 8) };
 }
 
+function extractMapEmbedUrl(raw) {
+  if (!raw) return '';
+  const str = String(raw).trim();
+  const m = str.match(/src=["']([^"']+)["']/i);
+  const candidate = m ? m[1] : str;
+  const clean = candidate.split('"')[0].split("'")[0].trim();
+  return sanitizeUrl(clean);
+}
+
+function waveSvg(fillColor, extraClass) {
+  return '<div class="wave-divider ' + (extraClass || '') + '" aria-hidden="true">' +
+    '<svg viewBox="0 0 1440 72" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">' +
+    '<path fill="' + fillColor + '" d="M0,38 C220,76 460,4 720,38 C980,72 1220,10 1440,36 L1440,72 L0,72 Z"/></svg></div>';
+}
+
 function pageHeading(kicker, title, subtitle) {
-  return '<section class="bg-white border-bottom py-4 py-lg-5">' +
-    '<div class="container">' +
-    '<div class="text-uppercase fw-bold small" style="color:var(--primary);letter-spacing:.06em">' + escapeHtml(kicker) + '</div>' +
-    '<h1 class="h2 fw-bold mt-1 mb-2">' + escapeHtml(title) + '</h1>' +
-    (subtitle ? '<p class="text-muted mb-0">' + escapeHtml(subtitle) + '</p>' : '') +
-    '</div></section>';
+  return '<section class="page-hero-banner pt-4 pt-lg-5">' +
+    '<div class="hero-mesh-pattern" aria-hidden="true"></div>' +
+    '<div class="container position-relative" style="z-index:2">' +
+    '<div class="page-breadcrumb mb-2"><a href="#beranda"><i class="bi bi-house-door-fill me-1"></i>Beranda</a> <span class="mx-1 opacity-75">/</span> <span>' + escapeHtml(kicker) + '</span></div>' +
+    '<h1 class="h2 fw-bold mb-2 text-white">' + escapeHtml(title) + '</h1>' +
+    (subtitle ? '<p class="text-white mb-0" style="opacity:.9;max-width:680px">' + escapeHtml(subtitle) + '</p>' : '') +
+    '</div>' +
+    waveSvg('#f4f7fb', 'wave-hero') +
+    '</section>';
 }
 
 function emptyBox(text) {
-  return '<div class="card border-0 shadow-sm p-4 text-center text-muted small">' + escapeHtml(text) + '</div>';
+  return '<div class="portal-card p-4 p-lg-5 text-center text-muted small">' +
+    '<i class="bi bi-inbox fs-2 d-block mb-2" style="color:var(--primary);opacity:.55"></i>' +
+    escapeHtml(text) + '</div>';
 }
 
-export function renderPublicPage(page, data, param, onReload) {
+export function renderPublicPage(page, data, param) {
   const s = data.school;
   const p = data.profile || {};
   const totalStudents = data.classes.reduce(function (sum, c) { return sum + (Number(c.student_count) || 0); }, 0);
@@ -119,107 +139,195 @@ export function renderPublicPage(page, data, param, onReload) {
     };
     const heroImg = sanitizeUrl(hero.image_url);
     const heroBg = heroImg
-      ? 'background-image:linear-gradient(90deg,rgba(15,23,42,.88),rgba(15,23,42,.55)),url(' + heroImg + ');background-size:cover;background-position:center;'
-      : 'background:linear-gradient(135deg,#0f172a 0%,var(--primary) 65%,#0ea5e9 100%);';
+      ? 'background-image:linear-gradient(125deg,rgba(49,46,129,.90) 0%,rgba(29,78,216,.76) 52%,rgba(13,148,136,.72) 100%),url(' + heroImg + ');background-size:cover;background-position:center;'
+      : '';
 
-    const newsCards = data.news.slice(0, 4).map(function (n) {
+    const latestNews = data.news.slice(0, 4);
+    let newsCards = '';
+    if (latestNews.length === 1) {
+      const n = latestNews[0];
       const thumb = sanitizeUrl(n.thumbnail_url);
-      return '<div class="col-md-6 col-lg-3"><article class="card h-100 border-0 shadow-sm overflow-hidden">' +
-        (thumb ? '<img src="' + escapeHtml(thumb) + '" class="card-img-top" style="height:160px;object-fit:cover" alt="' + escapeHtml(n.title) + '">' : '<div class="d-flex align-items-center justify-content-center text-white" style="height:130px;background:linear-gradient(135deg,#1e3a8a,var(--primary))"><i class="bi bi-newspaper fs-1 opacity-75"></i></div>') +
-        '<div class="card-body d-flex flex-column"><div class="small text-muted mb-1">' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
-        '<h3 class="h6 fw-bold mb-2">' + escapeHtml(n.title) + '</h3>' +
-        '<p class="small text-muted flex-grow-1 mb-2">' + escapeHtml((n.excerpt || n.content || '').slice(0, 95)) + '...</p>' +
-        '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-semibold text-decoration-none" style="color:var(--primary)">Baca selengkapnya <i class="bi bi-arrow-right"></i></a>' +
-        '</div></article></div>';
-    }).join('');
+      newsCards = '<div class="col-12 reveal">' +
+        '<article class="portal-card portal-card-hover overflow-hidden"><div class="row g-0 align-items-stretch">' +
+        '<div class="col-md-5 img-zoom-wrap">' +
+        (thumb
+          ? '<img src="' + escapeHtml(thumb) + '" class="w-100 h-100" style="min-height:240px;object-fit:cover" alt="' + escapeHtml(n.title) + '">'
+          : '<div class="d-flex align-items-center justify-content-center text-white h-100" style="min-height:230px;background:linear-gradient(135deg,var(--indigo),var(--primary),var(--secondary))"><i class="bi bi-newspaper display-3 opacity-75"></i></div>') +
+        '</div>' +
+        '<div class="col-md-7 p-4 p-lg-5 d-flex flex-column justify-content-center">' +
+        '<div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + ' · Warta Terbaru</div>' +
+        '<h3 class="h4 fw-bold mb-3">' + escapeHtml(n.title) + '</h3>' +
+        '<p class="text-muted lh-lg mb-4">' + escapeHtml((n.excerpt || n.content || '').slice(0, 220)) + '</p>' +
+        '<div><a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="btn btn-brand btn-sm rounded-pill px-4 py-2 fw-semibold">Baca selengkapnya <i class="bi bi-arrow-right ms-1"></i></a></div>' +
+        '</div></div></article></div>';
+    } else {
+      const colClass = latestNews.length === 2 ? 'col-md-6' : (latestNews.length === 3 ? 'col-md-6 col-lg-4' : 'col-md-6 col-lg-3');
+      newsCards = latestNews.map(function (n, idx) {
+        const thumb = sanitizeUrl(n.thumbnail_url);
+        const delayClass = 'reveal-delay-' + ((idx % 4) + 1);
+        return '<div class="' + colClass + ' reveal ' + delayClass + '">' +
+          '<article class="portal-card portal-card-hover h-100 overflow-hidden d-flex flex-column">' +
+          '<div class="img-zoom-wrap">' +
+          (thumb
+            ? '<img src="' + escapeHtml(thumb) + '" class="w-100" style="height:178px;object-fit:cover" alt="' + escapeHtml(n.title) + '">'
+            : '<div class="d-flex align-items-center justify-content-center text-white" style="height:156px;background:linear-gradient(135deg,var(--indigo),var(--primary),var(--secondary))"><i class="bi bi-newspaper fs-1 opacity-75"></i></div>') +
+          '</div>' +
+          '<div class="p-3 p-lg-4 d-flex flex-column flex-grow-1">' +
+          '<div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
+          '<h3 class="h6 fw-bold mb-2 lh-base">' + escapeHtml(n.title) + '</h3>' +
+          '<p class="small text-muted flex-grow-1 mb-3">' + escapeHtml((n.excerpt || n.content || '').slice(0, 105)) + '...</p>' +
+          '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-bold text-decoration-none d-inline-flex align-items-center gap-1" style="color:var(--primary)">Baca selengkapnya <i class="bi bi-arrow-right"></i></a>' +
+          '</div></article></div>';
+      }).join('');
+    }
 
     const annItems = data.announcements.slice(0, 4).map(function (a) {
-      return '<div class="list-group-item border-0 border-bottom px-0 py-3">' +
-        '<div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(a.category || 'Umum') + ' · ' + escapeHtml(formatDateId(a.published_at)) + '</div>' +
-        '<div class="fw-bold mt-1">' + escapeHtml(a.title) + '</div>' +
-        '<p class="small text-muted mb-0 mt-1">' + escapeHtml((a.content || '').slice(0, 140)) + '</p></div>';
+      return '<div class="py-3 border-bottom">' +
+        '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' +
+        '<div class="fw-bold mt-1 text-dark">' + escapeHtml(a.title) + '</div>' +
+        '<p class="small text-muted mb-0 mt-1">' + escapeHtml((a.content || '').slice(0, 145)) + '</p></div>';
     }).join('');
 
     const agendaItems = data.agendas.slice(0, 4).map(function (ag) {
-      return '<div class="d-flex gap-3 py-2 border-bottom">' +
-        '<div class="rounded-3 text-center px-2 py-1 flex-shrink-0" style="background:#eff6ff;color:var(--primary);min-width:54px">' +
-        '<div class="fw-bold fs-5 lh-1">' + escapeHtml(String(ag.start_date || '').slice(8, 10) || '--') + '</div>' +
-        '<div class="small" style="font-size:10px">' + escapeHtml(String(ag.start_date || '').slice(0, 7)) + '</div></div>' +
-        '<div><div class="fw-semibold small">' + escapeHtml(ag.title) + '</div>' +
-        '<div class="text-muted" style="font-size:12px"><i class="bi bi-geo-alt me-1"></i>' + escapeHtml(ag.location || 'Kampus Sekolah') + '</div></div></div>';
+      return '<div class="d-flex gap-3 py-3 border-bottom align-items-center">' +
+        '<div class="agenda-date-tile text-center px-2 py-2 flex-shrink-0">' +
+        '<div class="fw-bold fs-5 lh-1 tabular-nums">' + escapeHtml(String(ag.start_date || '').slice(8, 10) || '--') + '</div>' +
+        '<div class="text-uppercase fw-semibold mt-1" style="font-size:10px;color:var(--secondary)">' + escapeHtml(String(ag.start_date || '').slice(0, 7)) + '</div></div>' +
+        '<div class="min-w-0"><div class="fw-bold small text-dark">' + escapeHtml(ag.title) + '</div>' +
+        '<div class="text-muted mt-1" style="font-size:12px"><i class="bi bi-geo-alt-fill me-1" style="color:var(--cta-hover)"></i>' + escapeHtml(ag.location || 'Kampus Sekolah') + '</div></div></div>';
     }).join('');
 
-    const achItems = data.achievements.slice(0, 4).map(function (ac) {
-      return '<div class="col-md-6 col-lg-3"><div class="card h-100 border-0 shadow-sm p-3">' +
-        '<div class="d-flex justify-content-between small mb-2"><span class="fw-semibold" style="color:var(--primary)">' + escapeHtml(ac.level || 'Nasional') + '</span><span class="text-muted">' + escapeHtml(ac.year) + '</span></div>' +
-        '<div class="fw-bold small mb-1">' + escapeHtml(ac.title) + '</div>' +
-        '<div class="text-muted small mb-2">' + escapeHtml(ac.student_or_team) + '</div>' +
-        '<div class="mt-auto small fw-semibold text-success"><i class="bi bi-trophy me-1"></i>' + escapeHtml(ac.rank_label || 'Juara') + '</div></div></div>';
+    const achItems = data.achievements.slice(0, 4).map(function (ac, idx) {
+      const delayClass = 'reveal-delay-' + ((idx % 4) + 1);
+      return '<div class="col-md-6 col-lg-3 reveal ' + delayClass + '">' +
+        '<div class="portal-card portal-card-hover h-100 p-4 d-flex flex-column">' +
+        '<div class="d-flex justify-content-between align-items-start mb-3">' +
+        '<span class="ach-trophy-icon"><i class="bi bi-trophy-fill"></i></span>' +
+        '<span class="small fw-semibold text-muted tabular-nums">' + escapeHtml(ac.year) + '</span></div>' +
+        '<div class="small fw-semibold mb-1" style="color:var(--secondary)">' + escapeHtml(ac.level || 'Nasional') + '</div>' +
+        '<div class="fw-bold mb-1">' + escapeHtml(ac.title) + '</div>' +
+        '<div class="text-muted small mb-3 flex-grow-1">' + escapeHtml(ac.student_or_team) + '</div>' +
+        '<div class="small fw-bold" style="color:#0f766e"><i class="bi bi-award-fill me-1" style="color:var(--cta)"></i>' + escapeHtml(ac.rank_label || 'Juara') + '</div>' +
+        '</div></div>';
     }).join('');
 
-    const galleryItems = data.galleries.filter(function (g) { return g.media_type !== 'video'; }).slice(0, 4).map(function (g) {
+    const galleryItems = data.galleries.filter(function (g) { return g.media_type !== 'video'; }).slice(0, 4).map(function (g, idx) {
       const img = sanitizeUrl(g.cover_url);
-      return '<div class="col-6 col-lg-3"><div class="card border-0 shadow-sm overflow-hidden h-100">' +
-        (img ? '<img src="' + escapeHtml(img) + '" style="height:150px;object-fit:cover" alt="' + escapeHtml(g.title) + '">' : '<div class="d-flex align-items-center justify-content-center bg-light text-secondary" style="height:150px"><i class="bi bi-image fs-2"></i></div>') +
-        '<div class="p-2 small fw-semibold text-truncate">' + escapeHtml(g.title) + '</div></div></div>';
+      const delayClass = 'reveal-delay-' + ((idx % 4) + 1);
+      return '<div class="col-6 col-lg-3 reveal-scale ' + delayClass + '">' +
+        '<div class="portal-card portal-card-hover overflow-hidden h-100">' +
+        '<div class="img-zoom-wrap">' +
+        (img
+          ? '<img src="' + escapeHtml(img) + '" class="w-100" style="height:175px;object-fit:cover;cursor:pointer" data-lightbox="' + escapeHtml(img) + '" data-title="' + escapeHtml(g.title) + '" alt="' + escapeHtml(g.title) + '">'
+          : '<div class="d-flex align-items-center justify-content-center bg-light text-secondary" style="height:175px"><i class="bi bi-image fs-2"></i></div>') +
+        '</div>' +
+        '<div class="p-3"><div class="small fw-bold text-truncate">' + escapeHtml(g.title) + '</div>' +
+        '<div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div></div></div>';
     }).join('');
 
-    const mapSrc = sanitizeUrl(s.map_embed_url);
+    const mapSrc = extractMapEmbedUrl(s.map_embed_url);
 
-    return '<section class="text-white py-5 hero-section" style="' + heroBg + '">' +
-      '<div class="container py-lg-5"><div class="col-lg-8">' +
-      '<div class="small fw-semibold mb-2" style="color:var(--accent)">' + escapeHtml(s.name) + ' · Jenjang ' + escapeHtml(s.level) + ' · Akreditasi ' + escapeHtml(s.accreditation || 'A') + '</div>' +
-      '<h1 class="display-5 fw-bold mb-3 lh-sm">' + escapeHtml(hero.title) + '</h1>' +
-      '<p class="lead fs-6 text-white mb-4" style="opacity:.92">' + escapeHtml(hero.subtitle || '') + '</p>' +
-      '<div class="d-flex flex-wrap gap-2">' +
-      '<a href="#' + escapeHtml(hero.cta_target || 'ppdb') + '" class="btn btn-light fw-semibold px-4" style="color:var(--primary)">' + escapeHtml(hero.cta_label || 'Daftar PPDB Online') + ' <i class="bi bi-arrow-right ms-1"></i></a>' +
-      '<a href="#profil" class="btn btn-outline-light fw-semibold px-4">Profil Sekolah</a>' +
-      '</div></div></div></section>' +
+    return '<section id="beranda" class="hero-modern ' + (heroImg ? 'has-photo' : '') + ' pt-5 pb-5" style="' + heroBg + '">' +
+      '<div class="hero-mesh-pattern" aria-hidden="true"></div>' +
+      '<div class="hero-orb hero-orb-1" aria-hidden="true"></div>' +
+      '<div class="hero-orb hero-orb-2" aria-hidden="true"></div>' +
+      '<div class="hero-orb hero-orb-3" aria-hidden="true"></div>' +
+      '<div class="container position-relative py-4 py-lg-5" style="z-index:3">' +
+      '<div class="row align-items-center g-4 g-lg-5">' +
+      '<div class="col-lg-8">' +
+      '<div class="hero-kicker hero-anim hero-anim-1 mb-3"><i class="bi bi-mortarboard-fill me-2"></i>' + escapeHtml(s.name) + ' · Jenjang ' + escapeHtml(s.level) + ' · Akreditasi ' + escapeHtml(s.accreditation || 'A') + '</div>' +
+      '<h1 class="hero-title hero-anim hero-anim-2 mb-3">' + escapeHtml(hero.title) + '</h1>' +
+      '<p class="hero-subtitle hero-anim hero-anim-3 mb-4">' + escapeHtml(hero.subtitle || '') + '</p>' +
+      '<div class="d-flex flex-wrap gap-3 hero-anim hero-anim-4">' +
+      '<a href="#' + escapeHtml(hero.cta_target || 'ppdb') + '" class="btn btn-cta-warm rounded-pill px-4 py-2"><i class="bi bi-rocket-takeoff-fill me-2"></i>' + escapeHtml(hero.cta_label || 'Daftar PPDB Online') + '</a>' +
+      '<a href="#profil" class="btn btn-glass-light rounded-pill px-4 py-2 fw-semibold">Profil Sekolah <i class="bi bi-arrow-right ms-1"></i></a>' +
+      '</div></div>' +
+      '<div class="col-lg-4 d-none d-lg-block hero-anim hero-anim-5">' +
+      '<div class="hero-glass-card p-4 text-white">' +
+      '<div class="small fw-semibold mb-3" style="color:#fde68a"><i class="bi bi-bar-chart-fill me-2"></i>Sekilas Data Sekolah</div>' +
+      '<div class="row g-2 mb-3">' +
+      '<div class="col-6"><div class="hero-glass-stat p-3 text-center"><div class="h4 fw-bold mb-0 tabular-nums">' + escapeHtml(totalStudents) + '</div><div style="font-size:11px;opacity:.85">Peserta Didik</div></div></div>' +
+      '<div class="col-6"><div class="hero-glass-stat p-3 text-center"><div class="h4 fw-bold mb-0 tabular-nums">' + escapeHtml(totalGuruTendik) + '</div><div style="font-size:11px;opacity:.85">Guru &amp; Tendik</div></div></div>' +
+      '<div class="col-6"><div class="hero-glass-stat p-3 text-center"><div class="h4 fw-bold mb-0 tabular-nums">' + escapeHtml(data.classes.length) + '</div><div style="font-size:11px;opacity:.85">Rombel</div></div></div>' +
+      '<div class="col-6"><div class="hero-glass-stat p-3 text-center"><div class="h4 fw-bold mb-0 tabular-nums">' + escapeHtml(data.achievements.length) + '</div><div style="font-size:11px;opacity:.85">Prestasi</div></div></div>' +
+      '</div>' +
+      '<div class="small pt-2 border-top border-white border-opacity-25 d-flex justify-content-between">' +
+      '<span style="opacity:.85">NPSN Resmi</span><strong class="tabular-nums">' + escapeHtml(s.npsn) + '</strong></div>' +
+      '</div></div></div></div>' +
+      waveSvg('#f4f7fb', 'wave-hero') +
+      '</section>' +
 
-      '<section class="bg-white border-bottom py-4"><div class="container"><div class="row g-3 text-center text-md-start">' +
-      '<div class="col-6 col-md-3"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--primary)">' + escapeHtml(totalStudents) + '</div><div class="small fw-semibold">Peserta Didik</div></div>' +
-      '<div class="col-6 col-md-3"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--primary)">' + escapeHtml(totalGuruTendik) + '</div><div class="small fw-semibold">Guru &amp; Tendik</div></div>' +
-      '<div class="col-6 col-md-3"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--primary)">' + escapeHtml(data.classes.length) + '</div><div class="small fw-semibold">Rombongan Belajar</div></div>' +
-      '<div class="col-6 col-md-3"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--primary)">' + escapeHtml(data.achievements.length) + '</div><div class="small fw-semibold">Prestasi Tercatat</div></div>' +
+      '<section class="kpi-band-wrap pb-4"><div class="container"><div class="row g-3 g-lg-4">' +
+      '<div class="col-6 col-lg-3 reveal reveal-delay-1"><div class="portal-card portal-card-hover p-3 p-lg-4 d-flex flex-column flex-sm-row text-center text-sm-start align-items-center gap-2 gap-sm-3 h-100"><span class="kpi-icon-box kpi-icon-blue"><i class="bi bi-people-fill"></i></span><div class="min-w-0"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--primary)">' + escapeHtml(totalStudents) + '</div><div class="small fw-medium text-muted">Peserta Didik</div></div></div></div>' +
+      '<div class="col-6 col-lg-3 reveal reveal-delay-2"><div class="portal-card portal-card-hover p-3 p-lg-4 d-flex flex-column flex-sm-row text-center text-sm-start align-items-center gap-2 gap-sm-3 h-100"><span class="kpi-icon-box kpi-icon-indigo"><i class="bi bi-person-workspace"></i></span><div class="min-w-0"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--indigo)">' + escapeHtml(totalGuruTendik) + '</div><div class="small fw-medium text-muted">Guru &amp; Tendik</div></div></div></div>' +
+      '<div class="col-6 col-lg-3 reveal reveal-delay-3"><div class="portal-card portal-card-hover p-3 p-lg-4 d-flex flex-column flex-sm-row text-center text-sm-start align-items-center gap-2 gap-sm-3 h-100"><span class="kpi-icon-box kpi-icon-teal"><i class="bi bi-grid-3x3-gap-fill"></i></span><div class="min-w-0"><div class="h3 fw-bold mb-0 tabular-nums" style="color:var(--secondary)">' + escapeHtml(data.classes.length) + '</div><div class="small fw-medium text-muted">Rombel</div></div></div></div>' +
+      '<div class="col-6 col-lg-3 reveal reveal-delay-4"><div class="portal-card portal-card-hover p-3 p-lg-4 d-flex flex-column flex-sm-row text-center text-sm-start align-items-center gap-2 gap-sm-3 h-100"><span class="kpi-icon-box kpi-icon-amber"><i class="bi bi-trophy-fill"></i></span><div class="min-w-0"><div class="h3 fw-bold mb-0 tabular-nums" style="color:#b45309">' + escapeHtml(data.achievements.length) + '</div><div class="small fw-medium text-muted">Prestasi</div></div></div></div>' +
       '</div></div></section>' +
 
-      '<section class="py-5"><div class="container"><div class="card border-0 shadow-sm p-4 p-lg-5"><div class="row align-items-center g-4">' +
+      '<section class="py-5"><div class="container"><div class="portal-card principal-card p-4 p-lg-5 reveal"><div class="row align-items-center g-4 g-lg-5">' +
       '<div class="col-md-4 col-lg-3 text-center">' +
-      (sanitizeUrl(s.principal_photo_url) ? '<img src="' + escapeHtml(sanitizeUrl(s.principal_photo_url)) + '" class="rounded-4 w-100" style="max-height:260px;object-fit:cover" alt="Kepala Sekolah">' : '<div class="rounded-4 d-flex align-items-center justify-content-center mx-auto border" style="width:150px;height:150px;background:#eff6ff;color:var(--primary)"><i class="bi bi-person-fill display-3"></i></div>') +
-      '<div class="fw-bold mt-3">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</div>' +
+      (sanitizeUrl(s.principal_photo_url)
+        ? '<img src="' + escapeHtml(sanitizeUrl(s.principal_photo_url)) + '" class="rounded-4 w-100 shadow-sm" style="max-height:270px;object-fit:cover" alt="' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '">'
+        : '<div class="principal-portrait-fallback d-flex align-items-center justify-content-center mx-auto"><i class="bi bi-person-fill display-2"></i></div>') +
+      '<div class="fw-bold font-display mt-3 text-dark">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</div>' +
       '<div class="small text-muted">Kepala ' + escapeHtml(s.name) + '</div></div>' +
-      '<div class="col-md-8 col-lg-9"><div class="small fw-bold text-uppercase mb-1" style="color:var(--primary)">Sambutan Kepala Sekolah</div>' +
-      '<h2 class="h4 fw-bold mb-3">Mewujudkan Pendidikan Berkualitas &amp; Berkarakter</h2>' +
-      '<p class="text-muted lh-lg mb-3">' + escapeHtml(s.principal_greeting || p.overview || 'Selamat datang di portal resmi sekolah kami.') + '</p>' +
-      '<div class="d-flex flex-wrap gap-2"><a href="#profil" class="btn btn-sm btn-primary">Profil Lengkap</a><a href="#visi-misi" class="btn btn-sm btn-outline-secondary">Visi &amp; Misi</a></div>' +
+      '<div class="col-md-8 col-lg-9">' +
+      '<div class="section-eyebrow mb-2">Sambutan Kepala Sekolah</div>' +
+      '<h2 class="h3 fw-bold mb-3">Mewujudkan Pendidikan Berkualitas &amp; Berkarakter</h2>' +
+      '<p class="text-muted lh-lg mb-4">' + escapeHtml(s.principal_greeting || p.overview || 'Selamat datang di portal resmi sekolah kami.') + '</p>' +
+      '<div class="d-flex flex-wrap gap-2">' +
+      '<a href="#profil" class="btn btn-brand btn-sm rounded-pill px-4 py-2 fw-semibold">Profil Lengkap</a>' +
+      '<a href="#visi-misi" class="btn btn-outline-primary btn-sm rounded-pill px-4 py-2 fw-semibold">Visi &amp; Misi</a>' +
+      '<a href="#kepsek" class="btn btn-outline-secondary btn-sm rounded-pill px-4 py-2 fw-semibold">Profil Kepsek</a></div>' +
       '</div></div></div></div></section>' +
 
-      '<section class="py-5 bg-white border-top border-bottom"><div class="container">' +
-      '<div class="d-flex justify-content-between align-items-end mb-4"><div><div class="small fw-bold text-uppercase" style="color:var(--primary)">Warta Sekolah</div><h2 class="h4 fw-bold mb-0">Berita Terbaru</h2></div><a href="#berita" class="small fw-semibold text-decoration-none">Lihat semua</a></div>' +
+      waveSvg('#eef4ff') +
+      '<section class="section-soft-blue py-5"><div class="container">' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 reveal">' +
+      '<div><div class="section-eyebrow mb-1">Warta Sekolah</div><h2 class="h3 fw-bold mb-0">Berita Terbaru</h2></div>' +
+      '<a href="#berita" class="small fw-bold text-decoration-none d-inline-flex align-items-center gap-1" style="color:var(--primary)">Lihat semua berita <i class="bi bi-arrow-right"></i></a></div>' +
       (newsCards ? '<div class="row g-4">' + newsCards + '</div>' : emptyBox('Belum ada berita diterbitkan. Tambahkan lewat Dashboard Admin → Berita Sekolah.')) +
       '</div></section>' +
 
       '<section class="py-5"><div class="container"><div class="row g-4">' +
-      '<div class="col-lg-7"><div class="card border-0 shadow-sm p-4 h-100"><div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 fw-bold mb-0">Pengumuman Resmi</h2><a href="#pengumuman" class="small text-decoration-none">Semua</a></div>' +
-      (annItems ? '<div class="list-group list-group-flush">' + annItems + '</div>' : emptyBox('Belum ada pengumuman.')) +
+      '<div class="col-lg-7 reveal-left"><div class="portal-card p-4 p-lg-5 h-100">' +
+      '<div class="d-flex justify-content-between align-items-center mb-3"><div><div class="section-eyebrow eyebrow-teal mb-1">Informasi Resmi</div><h2 class="h4 fw-bold mb-0">Pengumuman</h2></div><a href="#pengumuman" class="small fw-bold text-decoration-none" style="color:var(--secondary)">Semua <i class="bi bi-arrow-right"></i></a></div>' +
+      (annItems || emptyBox('Belum ada pengumuman.')) +
       '</div></div>' +
-      '<div class="col-lg-5"><div class="card border-0 shadow-sm p-4 h-100"><div class="d-flex justify-content-between align-items-center mb-3"><h2 class="h5 fw-bold mb-0">Agenda Kegiatan</h2><a href="#agenda" class="small text-decoration-none">Semua</a></div>' +
+      '<div class="col-lg-5 reveal-right"><div class="portal-card p-4 p-lg-5 h-100">' +
+      '<div class="d-flex justify-content-between align-items-center mb-3"><div><div class="section-eyebrow mb-1">Jadwal</div><h2 class="h4 fw-bold mb-0">Agenda Kegiatan</h2></div><a href="#agenda" class="small fw-bold text-decoration-none" style="color:var(--primary)">Semua <i class="bi bi-arrow-right"></i></a></div>' +
       (agendaItems || emptyBox('Belum ada agenda terjadwal.')) +
       '</div></div></div></div></section>' +
 
-      (achItems ? '<section class="py-5 bg-white border-top border-bottom"><div class="container"><div class="d-flex justify-content-between align-items-end mb-4"><h2 class="h4 fw-bold mb-0">Prestasi Sekolah &amp; Siswa</h2><a href="#prestasi" class="small text-decoration-none">Semua prestasi</a></div><div class="row g-4">' + achItems + '</div></div></section>' : '') +
+      (achItems
+        ? waveSvg('#ecfdf5') +
+          '<section class="section-soft-teal py-5"><div class="container">' +
+          '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 reveal">' +
+          '<div><div class="section-eyebrow eyebrow-teal mb-1">Apresiasi</div><h2 class="h3 fw-bold mb-0">Prestasi Sekolah &amp; Siswa</h2></div>' +
+          '<a href="#prestasi" class="small fw-bold text-decoration-none" style="color:var(--secondary)">Semua prestasi <i class="bi bi-arrow-right"></i></a></div>' +
+          '<div class="row g-4">' + achItems + '</div></div></section>'
+        : '') +
 
-      (galleryItems ? '<section class="py-5"><div class="container"><div class="d-flex justify-content-between align-items-end mb-4"><h2 class="h4 fw-bold mb-0">Galeri Kegiatan</h2><a href="#galeri-foto" class="small text-decoration-none">Buka galeri</a></div><div class="row g-3">' + galleryItems + '</div></div></section>' : '') +
+      (galleryItems
+        ? '<section class="py-5"><div class="container">' +
+          '<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4 reveal">' +
+          '<div><div class="section-eyebrow mb-1">Dokumentasi</div><h2 class="h3 fw-bold mb-0">Galeri Kegiatan</h2></div>' +
+          '<a href="#galeri-foto" class="small fw-bold text-decoration-none" style="color:var(--primary)">Buka galeri <i class="bi bi-arrow-right"></i></a></div>' +
+          '<div class="row g-3 g-lg-4">' + galleryItems + '</div></div></section>'
+        : '') +
 
-      '<section class="py-5 bg-white border-top"><div class="container"><div class="row g-4 align-items-stretch">' +
-      '<div class="col-lg-7"><div class="rounded-4 p-4 p-lg-5 text-white h-100 d-flex flex-column justify-content-between" style="background:linear-gradient(135deg,#0f172a,var(--primary))">' +
-      '<div><div class="small fw-semibold mb-1" style="color:var(--accent)">Penerimaan Peserta Didik Baru</div>' +
-      '<h2 class="h3 fw-bold mb-2">' + escapeHtml(data.ppdbPeriod ? data.ppdbPeriod.title : 'PPDB Online') + '</h2>' +
-      '<p class="text-white-50 mb-4">Daftarkan calon peserta didik secara daring, unggah dokumen persyaratan dengan aman, dan pantau hasil seleksi secara transparan.</p></div>' +
-      '<div><a href="#ppdb" class="btn btn-light fw-semibold px-4" style="color:var(--primary)">Buka Halaman PPDB Online</a></div></div></div>' +
-      '<div class="col-lg-5"><div class="card border-0 shadow-sm h-100 overflow-hidden">' +
-      (mapSrc ? '<iframe src="' + escapeHtml(mapSrc) + '" style="width:100%;height:210px;border:0" loading="lazy" title="Peta Lokasi Sekolah"></iframe>' : '<div class="p-4 bg-light text-center text-muted" style="height:180px;display:flex;align-items:center;justify-content:center"><div><i class="bi bi-geo-alt fs-1" style="color:var(--primary)"></i><div class="small mt-1">Peta lokasi dapat diisi di Admin → Identitas Sekolah</div></div></div>') +
-      '<div class="p-3 small"><div class="fw-bold">Lokasi Sekolah</div><div class="text-muted">' + escapeHtml(s.address || '-') + '</div><div class="mt-2"><a href="#kontak" class="fw-semibold text-decoration-none">Hubungi Kami →</a></div></div>' +
+      '<section class="py-5"><div class="container"><div class="row g-4 align-items-stretch">' +
+      '<div class="col-lg-7 reveal-left"><div class="ppdb-banner-card p-4 p-lg-5 text-white h-100 d-flex flex-column justify-content-between">' +
+      '<div class="position-relative" style="z-index:2">' +
+      '<div class="small fw-semibold mb-2" style="color:#fde68a"><i class="bi bi-stars me-1"></i>Penerimaan Peserta Didik Baru</div>' +
+      '<h2 class="h3 fw-bold mb-3">' + escapeHtml(data.ppdbPeriod ? data.ppdbPeriod.title : 'PPDB Online') + '</h2>' +
+      '<p class="mb-4 lh-lg" style="color:rgba(255,255,255,.88)">Daftarkan calon peserta didik secara daring, unggah dokumen persyaratan dengan aman, dan pantau hasil seleksi secara transparan.</p></div>' +
+      '<div class="position-relative" style="z-index:2"><a href="#ppdb" class="btn btn-cta-warm rounded-pill px-4 py-2"><i class="bi bi-pencil-square me-2"></i>Buka Halaman PPDB Online</a></div></div></div>' +
+      '<div class="col-lg-5 reveal-right"><div class="portal-card overflow-hidden h-100 d-flex flex-column">' +
+      (mapSrc
+        ? '<iframe src="' + escapeHtml(mapSrc) + '" style="width:100%;height:230px;border:0" loading="lazy" title="Peta Lokasi Sekolah"></iframe>'
+        : '<div class="p-4 text-center text-muted flex-grow-1 d-flex align-items-center justify-content-center" style="min-height:200px;background:linear-gradient(135deg,#eff6ff 0%,#ecfdf5 100%)"><div><i class="bi bi-geo-alt-fill display-5" style="color:var(--primary)"></i><div class="small mt-2">Peta lokasi dapat diisi di Admin → Identitas Sekolah</div></div></div>') +
+      '<div class="p-4 small"><div class="fw-bold font-display text-dark fs-6 mb-1">Lokasi Sekolah</div><div class="text-muted">' + escapeHtml(s.address || '-') + '</div><div class="mt-3"><a href="#kontak" class="fw-bold text-decoration-none" style="color:var(--primary)">Hubungi Kami <i class="bi bi-arrow-right ms-1"></i></a></div></div>' +
       '</div></div></div></div></section>';
   }
 
@@ -230,31 +338,32 @@ export function renderPublicPage(page, data, param, onReload) {
       profil: 'Profil Sekolah', sejarah: 'Sejarah Sekolah', 'visi-misi': 'Visi dan Misi',
       struktur: 'Struktur Organisasi', kepsek: 'Profil Kepala Sekolah', akademik: 'Program Akademik',
     }[page], s.name + ' · Jenjang ' + s.level + ' · NPSN ' + s.npsn) +
-    '<div class="container py-5"><div class="row g-4"><div class="col-lg-8">' +
-    '<div class="card border-0 shadow-sm p-4 space-y-3">' +
-    (page === 'sejarah' ? '<h2 class="h5 fw-bold">Perjalanan &amp; Sejarah</h2><p class="text-muted lh-lg">' + escapeHtml(p.history || 'Perbarui sejarah sekolah melalui Dashboard Admin → Profil Sekolah.') + '</p>' : '') +
-    (page === 'visi-misi' ? '<h2 class="h5 fw-bold">Visi</h2><p class="fs-6 fw-semibold" style="color:var(--primary)">' + escapeHtml(p.vision || 'Terwujudnya peserta didik berkarakter dan berprestasi.') + '</p><h2 class="h5 fw-bold mt-4">Misi</h2><ol class="text-muted lh-lg">' + (missions.length ? missions.map(function (m) { return '<li>' + escapeHtml(m) + '</li>'; }).join('') : '<li>Tambahkan poin misi melalui Dashboard Admin → Profil Sekolah.</li>') + '</ol>' : '') +
+    '<div class="container py-5"><div class="row g-4"><div class="col-lg-8 reveal">' +
+    '<div class="portal-card p-4 p-lg-5">' +
+    (page === 'sejarah' ? '<h2 class="h4 fw-bold mb-3">Perjalanan &amp; Sejarah</h2><p class="text-muted lh-lg mb-0">' + escapeHtml(p.history || 'Perbarui sejarah sekolah melalui Dashboard Admin → Profil Sekolah.') + '</p>' : '') +
+    (page === 'visi-misi' ? '<div class="section-eyebrow mb-2">Visi</div><p class="fs-5 fw-semibold mb-4" style="color:var(--primary)">' + escapeHtml(p.vision || 'Terwujudnya peserta didik berkarakter dan berprestasi.') + '</p><div class="section-eyebrow eyebrow-teal mb-2">Misi</div><ol class="text-muted lh-lg mb-0">' + (missions.length ? missions.map(function (m) { return '<li class="mb-2">' + escapeHtml(m) + '</li>'; }).join('') : '<li>Tambahkan poin misi melalui Dashboard Admin → Profil Sekolah.</li>') + '</ol>' : '') +
     (page === 'kepsek' ? (function () {
       const pp = p.principal_profile || {};
       const ppImg = sanitizeUrl(s.principal_photo_url);
-      return (ppImg ? '<img src="' + escapeHtml(ppImg) + '" class="img-fluid rounded-4 mb-3 border" style="max-height:280px;object-fit:cover" alt="' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '">' : '') +
-        '<h2 class="h5 fw-bold">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</h2>' +
-        '<p class="small text-muted">NIP: ' + escapeHtml(s.principal_nip || '-') + '</p>' +
+      return (ppImg ? '<img src="' + escapeHtml(ppImg) + '" class="img-fluid rounded-4 mb-4 shadow-sm" style="max-height:300px;object-fit:cover" alt="' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '">' : '') +
+        '<h2 class="h4 fw-bold mb-1">' + escapeHtml(s.principal_name || 'Kepala Sekolah') + '</h2>' +
+        '<p class="small text-muted mb-3">NIP: ' + escapeHtml(s.principal_nip || '-') + '</p>' +
         '<p class="text-muted lh-lg">' + escapeHtml(s.principal_greeting || '-') + '</p>' +
-        '<hr class="my-3"><div class="small text-muted d-grid gap-2">' +
+        '<hr class="my-4"><div class="small text-muted d-grid gap-2">' +
         '<div><strong class="text-dark">Riwayat Pendidikan:</strong> ' + escapeHtml(pp.education || '-') + '</div>' +
         '<div><strong class="text-dark">Pengalaman:</strong> ' + escapeHtml(pp.career_summary || pp.careerSummary || '-') + '</div>' +
         '<div><strong class="text-dark">Motto Kepemimpinan:</strong> ' + (pp.motto ? '“' + escapeHtml(pp.motto) + '”' : '-') + '</div></div>';
     })() : '') +
-    (page === 'akademik' ? '<h2 class="h5 fw-bold">Program Pembelajaran</h2><p class="text-muted lh-lg">' + escapeHtml(p.academic_program || 'Kurikulum Merdeka & penguatan karakter.') + '</p><p class="text-muted lh-lg">' + escapeHtml(p.curriculum_summary || '') + '</p>' : '') +
-    (page === 'struktur' ? '<h2 class="h5 fw-bold">Struktur Organisasi</h2>' + (Array.isArray(p.organization_structure) && p.organization_structure.length ? '<div class="list-group">' + p.organization_structure.map(function (o) { return '<div class="list-group-item"><strong>' + escapeHtml(o.role || o.jabatan) + '</strong> — ' + escapeHtml(o.name || o.nama) + '</div>'; }).join('') + '</div>' : emptyBox('Data struktur organisasi dapat ditambahkan di Admin → Profil Sekolah.')) : '') +
-    (page === 'profil' ? '<h2 class="h5 fw-bold">Tentang ' + escapeHtml(s.name) + '</h2><p class="text-muted lh-lg">' + escapeHtml(p.overview || s.tagline || '-') + '</p><hr><h3 class="h6 fw-bold">Visi</h3><p class="text-muted">' + escapeHtml(p.vision || '-') + '</p>' : '') +
-    '</div></div><div class="col-lg-4"><div class="card border-0 shadow-sm p-4"><h3 class="h6 fw-bold mb-3">Identitas Resmi</h3>' +
-    '<div class="small mb-2"><span class="text-muted d-block">NPSN</span><strong>' + escapeHtml(s.npsn) + '</strong></div>' +
-    '<div class="small mb-2"><span class="text-muted d-block">Jenjang</span><strong>' + escapeHtml(s.level) + '</strong></div>' +
-    '<div class="small mb-2"><span class="text-muted d-block">Akreditasi</span><strong>' + escapeHtml(s.accreditation || '-') + '</strong></div>' +
-    '<div class="small mb-2"><span class="text-muted d-block">Email</span><strong>' + escapeHtml(s.email || '-') + '</strong></div>' +
-    '<div class="small"><span class="text-muted d-block">Telepon</span><strong>' + escapeHtml(s.phone || '-') + '</strong></div>' +
+    (page === 'akademik' ? '<h2 class="h4 fw-bold mb-3">Program Pembelajaran</h2><p class="text-muted lh-lg">' + escapeHtml(p.academic_program || 'Kurikulum Merdeka & penguatan karakter.') + '</p><p class="text-muted lh-lg mb-0">' + escapeHtml(p.curriculum_summary || '') + '</p>' : '') +
+    (page === 'struktur' ? '<h2 class="h4 fw-bold mb-3">Struktur Organisasi</h2>' + (Array.isArray(p.organization_structure) && p.organization_structure.length ? '<div class="d-grid gap-2">' + p.organization_structure.map(function (o) { return '<div class="p-3 rounded-3 border bg-light-subtle"><strong style="color:var(--primary)">' + escapeHtml(o.role || o.jabatan) + '</strong><span class="text-muted mx-2">—</span><span>' + escapeHtml(o.name || o.nama) + '</span></div>'; }).join('') + '</div>' : emptyBox('Data struktur organisasi dapat ditambahkan di Admin → Profil Sekolah.')) : '') +
+    (page === 'profil' ? '<h2 class="h4 fw-bold mb-3">Tentang ' + escapeHtml(s.name) + '</h2><p class="text-muted lh-lg">' + escapeHtml(p.overview || s.tagline || '-') + '</p><hr class="my-4"><h3 class="h5 fw-bold mb-2">Visi</h3><p class="text-muted lh-lg mb-0">' + escapeHtml(p.vision || '-') + '</p>' : '') +
+    '</div></div><div class="col-lg-4 reveal reveal-delay-2"><div class="portal-card p-4">' +
+    '<div class="section-eyebrow eyebrow-teal mb-3">Identitas Resmi</div>' +
+    '<div class="small py-2 border-bottom"><span class="text-muted d-block">NPSN</span><strong class="tabular-nums">' + escapeHtml(s.npsn) + '</strong></div>' +
+    '<div class="small py-2 border-bottom"><span class="text-muted d-block">Jenjang</span><strong>' + escapeHtml(s.level) + '</strong></div>' +
+    '<div class="small py-2 border-bottom"><span class="text-muted d-block">Akreditasi</span><strong>' + escapeHtml(s.accreditation || '-') + '</strong></div>' +
+    '<div class="small py-2 border-bottom"><span class="text-muted d-block">Email</span><strong>' + escapeHtml(s.email || '-') + '</strong></div>' +
+    '<div class="small pt-2"><span class="text-muted d-block">Telepon</span><strong>' + escapeHtml(s.phone || '-') + '</strong></div>' +
     '</div></div></div></div>';
   }
 
@@ -262,24 +371,25 @@ export function renderPublicPage(page, data, param, onReload) {
   if (page === 'berita') {
     if (param) {
       const article = data.news.find(function (n) { return String(n.slug) === param || String(n.id) === param; });
-      if (!article) return pageHeading('Berita', 'Artikel tidak ditemukan', '') + '<div class="container py-5"><a href="#berita" class="btn btn-primary btn-sm">Kembali ke Daftar Berita</a></div>';
+      if (!article) return pageHeading('Berita', 'Artikel tidak ditemukan', '') + '<div class="container py-5"><a href="#berita" class="btn btn-brand btn-sm rounded-pill px-4">Kembali ke Daftar Berita</a></div>';
       const thumb = sanitizeUrl(article.thumbnail_url);
       return pageHeading('Berita Sekolah', article.title, formatDateId(article.published_at)) +
-        '<div class="container py-5"><div class="col-lg-9 mx-auto card border-0 shadow-sm p-4 p-lg-5">' +
-        (thumb ? '<img src="' + escapeHtml(thumb) + '" class="img-fluid rounded-3 mb-4" alt="' + escapeHtml(article.title) + '">' : '') +
-        '<div class="lh-lg" style="white-space:pre-line">' + escapeHtml(article.content) + '</div>' +
-        '<div class="mt-4 pt-3 border-top"><a href="#berita" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left me-1"></i>Kembali ke Berita</a></div></div></div>';
+        '<div class="container py-5"><div class="col-lg-9 mx-auto portal-card p-4 p-lg-5 reveal">' +
+        (thumb ? '<img src="' + escapeHtml(thumb) + '" class="img-fluid rounded-4 mb-4 w-100" style="max-height:440px;object-fit:cover" alt="' + escapeHtml(article.title) + '">' : '') +
+        '<div class="lh-lg text-dark" style="white-space:pre-line">' + escapeHtml(article.content) + '</div>' +
+        '<div class="mt-4 pt-3 border-top"><a href="#berita" class="btn btn-outline-primary btn-sm rounded-pill px-4"><i class="bi bi-arrow-left me-1"></i>Kembali ke Berita</a></div></div></div>';
     }
     return pageHeading('Warta Sekolah', 'Berita & Artikel', 'Informasi kegiatan dan capaian terbaru ' + s.name) +
       '<div class="container py-5"><div class="row g-4">' +
-      (data.news.length ? data.news.map(function (n) {
+      (data.news.length ? data.news.map(function (n, idx) {
         const thumb = sanitizeUrl(n.thumbnail_url);
-        return '<div class="col-md-6 col-lg-4"><article class="card h-100 border-0 shadow-sm overflow-hidden">' +
-          (thumb ? '<img src="' + escapeHtml(thumb) + '" style="height:180px;object-fit:cover" alt="' + escapeHtml(n.title) + '">' : '') +
-          '<div class="card-body d-flex flex-column"><div class="small text-muted mb-1">' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
-          '<h3 class="h6 fw-bold">' + escapeHtml(n.title) + '</h3>' +
-          '<p class="small text-muted flex-grow-1">' + escapeHtml((n.excerpt || n.content || '').slice(0, 120)) + '</p>' +
-          '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-semibold text-decoration-none">Baca Selengkapnya →</a></div></article></div>';
+        return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '">' +
+          '<article class="portal-card portal-card-hover h-100 overflow-hidden d-flex flex-column">' +
+          (thumb ? '<div class="img-zoom-wrap"><img src="' + escapeHtml(thumb) + '" class="w-100" style="height:190px;object-fit:cover" alt="' + escapeHtml(n.title) + '"></div>' : '') +
+          '<div class="p-4 d-flex flex-column flex-grow-1"><div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
+          '<h3 class="h6 fw-bold mb-2">' + escapeHtml(n.title) + '</h3>' +
+          '<p class="small text-muted flex-grow-1">' + escapeHtml((n.excerpt || n.content || '').slice(0, 125)) + '</p>' +
+          '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-bold text-decoration-none" style="color:var(--primary)">Baca Selengkapnya <i class="bi bi-arrow-right ms-1"></i></a></div></article></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada berita diterbitkan.') + '</div>') +
       '</div></div>';
   }
@@ -288,45 +398,50 @@ export function renderPublicPage(page, data, param, onReload) {
   if (page === 'pengumuman') {
     return pageHeading('Informasi Resmi', 'Pengumuman Sekolah', 'Edaran dan pemberitahuan penting untuk siswa, orang tua, dan guru.') +
       '<div class="container py-5"><div class="d-grid gap-3">' +
-      (data.announcements.length ? data.announcements.map(function (a) {
-        return '<div class="card border-0 shadow-sm p-4"><div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(a.category || 'Umum') + ' · ' + escapeHtml(formatDateId(a.published_at)) + '</div>' +
-          '<h2 class="h5 fw-bold mt-1">' + escapeHtml(a.title) + '</h2><p class="text-muted mb-0">' + escapeHtml(a.content) + '</p></div>';
+      (data.announcements.length ? data.announcements.map(function (a, idx) {
+        return '<div class="portal-card portal-card-hover p-4 reveal reveal-delay-' + ((idx % 3) + 1) + '">' +
+          '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' +
+          '<h2 class="h5 fw-bold mt-1 mb-2">' + escapeHtml(a.title) + '</h2><p class="text-muted mb-0 lh-lg">' + escapeHtml(a.content) + '</p></div>';
       }).join('') : emptyBox('Belum ada pengumuman.')) + '</div></div>';
   }
 
   // AGENDA
   if (page === 'agenda' || page === 'kalender') {
     return pageHeading('Kalender Pendidikan', 'Agenda Kegiatan', 'Jadwal kegiatan akademik dan kesiswaan ' + s.name) +
-      '<div class="container py-5"><div class="row g-3">' +
-      (data.agendas.length ? data.agendas.map(function (a) {
-        return '<div class="col-md-6"><div class="card border-0 shadow-sm p-4 h-100"><div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(a.agenda_type || 'Kegiatan') + '</div>' +
-          '<h3 class="h6 fw-bold mt-1">' + escapeHtml(a.title) + '</h3>' +
-          '<div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1"></i>' + escapeHtml(formatDateId(a.start_date)) + ' s.d. ' + escapeHtml(formatDateId(a.end_date)) + '</div>' +
-          '<div class="small text-muted"><i class="bi bi-geo-alt me-1"></i>' + escapeHtml(a.location || '-') + '</div>' +
-          (a.description ? '<p class="small mt-2 mb-0">' + escapeHtml(a.description) + '</p>' : '') + '</div></div>';
+      '<div class="container py-5"><div class="row g-4">' +
+      (data.agendas.length ? data.agendas.map(function (a, idx) {
+        return '<div class="col-md-6 reveal reveal-delay-' + ((idx % 2) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100 d-flex gap-3 align-items-start">' +
+          '<div class="agenda-date-tile text-center px-3 py-2 flex-shrink-0">' +
+          '<div class="fw-bold fs-4 lh-1 tabular-nums">' + escapeHtml(String(a.start_date || '').slice(8, 10) || '--') + '</div>' +
+          '<div class="fw-semibold mt-1" style="font-size:10px;color:var(--secondary)">' + escapeHtml(String(a.start_date || '').slice(0, 7)) + '</div></div>' +
+          '<div><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.agenda_type || 'Kegiatan') + '</div>' +
+          '<h3 class="h6 fw-bold mt-1 mb-2">' + escapeHtml(a.title) + '</h3>' +
+          '<div class="small text-muted mb-1"><i class="bi bi-calendar3 me-1"></i>' + escapeHtml(formatDateId(a.start_date)) + ' s.d. ' + escapeHtml(formatDateId(a.end_date)) + '</div>' +
+          '<div class="small text-muted"><i class="bi bi-geo-alt-fill me-1" style="color:var(--cta-hover)"></i>' + escapeHtml(a.location || '-') + '</div>' +
+          (a.description ? '<p class="small text-muted mt-2 mb-0">' + escapeHtml(a.description) + '</p>' : '') + '</div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada agenda terdaftar.') + '</div>') + '</div></div>';
   }
 
   // GURU & TENDIK
   if (page === 'guru-tendik') {
     return pageHeading('Sumber Daya Pendidik', 'Guru & Tenaga Kependidikan', 'Direktori pendidik dan tenaga kependidikan ' + s.name) +
-      '<div class="container py-5"><h2 class="h5 fw-bold mb-3">Tenaga Pendidik (Guru)</h2>' +
-      (data.teachers.length ? '<div class="table-responsive bg-white rounded-3 shadow-sm mb-5"><table class="table table-hover mb-0 small"><thead class="table-light"><tr><th>Nama</th><th>NIP / NUPTK</th><th>Mata Pelajaran</th><th>Status</th></tr></thead><tbody>' +
-      data.teachers.map(function (t) { return '<tr><td class="fw-semibold">' + escapeHtml(t.name) + '</td><td>' + escapeHtml(t.nip || t.nuptk || '-') + '</td><td>' + escapeHtml(t.subject) + '</td><td>' + escapeHtml(t.employment_status || '-') + '</td></tr>'; }).join('') +
-      '</tbody></table></div>' : emptyBox('Belum ada data guru.')) +
-      '<h2 class="h5 fw-bold mb-3 mt-4">Tenaga Kependidikan</h2>' +
-      (data.staff.length ? '<div class="table-responsive bg-white rounded-3 shadow-sm"><table class="table table-hover mb-0 small"><thead class="table-light"><tr><th>Nama</th><th>Jabatan</th><th>Unit</th><th>Status</th></tr></thead><tbody>' +
+      '<div class="container py-5"><h2 class="h4 fw-bold mb-3 reveal">Tenaga Pendidik (Guru)</h2>' +
+      (data.teachers.length ? '<div class="portal-card overflow-hidden mb-5 reveal"><div class="table-responsive"><table class="table table-hover table-modern mb-0 small"><thead><tr><th>Nama</th><th>NIP / NUPTK</th><th>Mata Pelajaran</th><th>Status</th></tr></thead><tbody>' +
+      data.teachers.map(function (t) { return '<tr><td class="fw-semibold">' + escapeHtml(t.name) + '</td><td class="tabular-nums">' + escapeHtml(t.nip || t.nuptk || '-') + '</td><td>' + escapeHtml(t.subject) + '</td><td>' + escapeHtml(t.employment_status || '-') + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>' : emptyBox('Belum ada data guru.')) +
+      '<h2 class="h4 fw-bold mb-3 mt-4 reveal">Tenaga Kependidikan</h2>' +
+      (data.staff.length ? '<div class="portal-card overflow-hidden reveal"><div class="table-responsive"><table class="table table-hover table-modern mb-0 small"><thead><tr><th>Nama</th><th>Jabatan</th><th>Unit</th><th>Status</th></tr></thead><tbody>' +
       data.staff.map(function (st) { return '<tr><td class="fw-semibold">' + escapeHtml(st.name) + '</td><td>' + escapeHtml(st.position) + '</td><td>' + escapeHtml(st.unit || '-') + '</td><td>' + escapeHtml(st.employment_status || '-') + '</td></tr>'; }).join('') +
-      '</tbody></table></div>' : emptyBox('Belum ada data tenaga kependidikan.')) + '</div>';
+      '</tbody></table></div></div>' : emptyBox('Belum ada data tenaga kependidikan.')) + '</div>';
   }
 
   // STATISTIK SISWA & ROMBEL
   if (page === 'statistik-siswa' || page === 'rombel') {
     return pageHeading('Data Akademik', 'Statistik Siswa & Rombongan Belajar', 'Rekap jumlah peserta didik per kelas') +
-      '<div class="container py-5"><div class="row g-4"><div class="col-lg-6"><div class="card border-0 shadow-sm p-4"><h3 class="h6 fw-bold mb-3">Distribusi Siswa per Kelas</h3><div style="height:260px"><canvas id="chartStudentPublic"></canvas></div></div></div>' +
-      '<div class="col-lg-6"><div class="card border-0 shadow-sm p-4"><h3 class="h6 fw-bold mb-3">Daftar Rombel (' + data.classes.length + ')</h3>' +
-      (data.classes.length ? '<div class="table-responsive"><table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Kelas</th><th>Wali Kelas</th><th>Siswa</th></tr></thead><tbody>' +
-      data.classes.map(function (c) { return '<tr><td class="fw-semibold">' + escapeHtml(c.name) + '</td><td>' + escapeHtml(c.homeroom_teacher || '-') + '</td><td>' + escapeHtml(c.student_count) + '/' + escapeHtml(c.capacity) + '</td></tr>'; }).join('') +
+      '<div class="container py-5"><div class="row g-4"><div class="col-lg-6 reveal-left"><div class="portal-card p-4 h-100"><h3 class="h5 fw-bold mb-3">Distribusi Siswa per Kelas</h3><div style="height:280px"><canvas id="chartStudentPublic"></canvas></div></div></div>' +
+      '<div class="col-lg-6 reveal-right"><div class="portal-card p-4 h-100"><h3 class="h5 fw-bold mb-3">Daftar Rombel (' + data.classes.length + ')</h3>' +
+      (data.classes.length ? '<div class="table-responsive"><table class="table table-modern table-hover small mb-0"><thead><tr><th>Kelas</th><th>Wali Kelas</th><th>Siswa</th></tr></thead><tbody>' +
+      data.classes.map(function (c) { return '<tr><td class="fw-semibold">' + escapeHtml(c.name) + '</td><td>' + escapeHtml(c.homeroom_teacher || '-') + '</td><td class="tabular-nums">' + escapeHtml(c.student_count) + '/' + escapeHtml(c.capacity) + '</td></tr>'; }).join('') +
       '</tbody></table></div>' : emptyBox('Belum ada data rombel. Tambahkan melalui Admin → Data Kelas.')) + '</div></div></div></div>';
   }
 
@@ -334,23 +449,33 @@ export function renderPublicPage(page, data, param, onReload) {
   if (page === 'prestasi') {
     return pageHeading('Apresiasi', 'Prestasi Sekolah & Siswa', 'Capaian akademik dan non-akademik') +
       '<div class="container py-5"><div class="row g-4">' +
-      (data.achievements.length ? data.achievements.map(function (a) {
-        return '<div class="col-md-6 col-lg-4"><div class="card border-0 shadow-sm p-4 h-100"><div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(a.level) + ' · ' + escapeHtml(a.year) + '</div><h3 class="h6 fw-bold mt-1">' + escapeHtml(a.title) + '</h3><div class="small text-muted">' + escapeHtml(a.student_or_team) + '</div><div class="mt-2 small fw-semibold text-success">' + escapeHtml(a.rank_label || '') + '</div></div></div>';
+      (data.achievements.length ? data.achievements.map(function (a, idx) {
+        return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100 d-flex flex-column">' +
+          '<div class="d-flex justify-content-between align-items-start mb-3"><span class="ach-trophy-icon"><i class="bi bi-trophy-fill"></i></span><span class="small text-muted tabular-nums">' + escapeHtml(a.year) + '</span></div>' +
+          '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.level) + '</div>' +
+          '<h3 class="h6 fw-bold mt-1">' + escapeHtml(a.title) + '</h3>' +
+          '<div class="small text-muted flex-grow-1">' + escapeHtml(a.student_or_team) + '</div>' +
+          '<div class="mt-3 small fw-bold" style="color:#0f766e"><i class="bi bi-award-fill me-1" style="color:var(--cta)"></i>' + escapeHtml(a.rank_label || '') + '</div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada data prestasi.') + '</div>') + '</div></div>';
   }
   if (page === 'ekstrakurikuler') {
     return pageHeading('Pengembangan Minat', 'Ekstrakurikuler', 'Wadah bakat dan kepemimpinan siswa') +
       '<div class="container py-5"><div class="row g-4">' +
-      (data.extracurriculars.length ? data.extracurriculars.map(function (e) {
-        return '<div class="col-md-6 col-lg-4"><div class="card border-0 shadow-sm p-4 h-100"><h3 class="h6 fw-bold">' + escapeHtml(e.name) + '</h3><div class="small text-muted">Pembina: ' + escapeHtml(e.coach || '-') + '</div><div class="small text-muted">Jadwal: ' + escapeHtml(e.schedule || '-') + '</div><p class="small mt-2 mb-0">' + escapeHtml(e.description || '') + '</p></div></div>';
+      (data.extracurriculars.length ? data.extracurriculars.map(function (e, idx) {
+        return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100">' +
+          '<div class="kpi-icon-box kpi-icon-teal mb-3"><i class="bi bi-lightning-charge-fill"></i></div>' +
+          '<h3 class="h5 fw-bold">' + escapeHtml(e.name) + '</h3>' +
+          '<div class="small text-muted">Pembina: <strong class="text-dark">' + escapeHtml(e.coach || '-') + '</strong></div>' +
+          '<div class="small text-muted">Jadwal: ' + escapeHtml(e.schedule || '-') + '</div>' +
+          '<p class="small text-muted mt-2 mb-0">' + escapeHtml(e.description || '') + '</p></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada data ekstrakurikuler.') + '</div>') + '</div></div>';
   }
   if (page === 'sarpras') {
     return pageHeading('Fasilitas', 'Sarana & Prasarana', 'Inventaris gedung, ruang kelas, dan laboratorium') +
-      '<div class="container py-5">' +
-      (data.facilities.length ? '<div class="table-responsive bg-white rounded-3 shadow-sm"><table class="table table-hover small mb-0"><thead class="table-light"><tr><th>Kode</th><th>Nama Fasilitas</th><th>Kategori</th><th>Jumlah</th><th>Kondisi</th></tr></thead><tbody>' +
-      data.facilities.map(function (f) { return '<tr><td>' + escapeHtml(f.code) + '</td><td class="fw-semibold">' + escapeHtml(f.name) + '</td><td>' + escapeHtml(f.category || '-') + '</td><td>' + escapeHtml(f.quantity) + '</td><td>' + escapeHtml(f.condition || 'Baik') + '</td></tr>'; }).join('') +
-      '</tbody></table></div>' : emptyBox('Belum ada data sarana & prasarana.')) + '</div>';
+      '<div class="container py-5 reveal">' +
+      (data.facilities.length ? '<div class="portal-card overflow-hidden"><div class="table-responsive"><table class="table table-modern table-hover small mb-0"><thead><tr><th>Kode</th><th>Nama Fasilitas</th><th>Kategori</th><th>Jumlah</th><th>Kondisi</th></tr></thead><tbody>' +
+      data.facilities.map(function (f) { return '<tr><td class="tabular-nums">' + escapeHtml(f.code) + '</td><td class="fw-semibold">' + escapeHtml(f.name) + '</td><td>' + escapeHtml(f.category || '-') + '</td><td class="tabular-nums">' + escapeHtml(f.quantity) + '</td><td>' + escapeHtml(f.condition || 'Baik') + '</td></tr>'; }).join('') +
+      '</tbody></table></div></div>' : emptyBox('Belum ada data sarana & prasarana.')) + '</div>';
   }
 
   // GALERI FOTO & VIDEO
@@ -358,20 +483,21 @@ export function renderPublicPage(page, data, param, onReload) {
     const photos = data.galleries.filter(function (g) { return g.media_type !== 'video'; });
     return pageHeading('Dokumentasi', 'Galeri Foto', 'Momen kegiatan sekolah') +
       '<div class="container py-5"><div class="row g-4">' +
-      (photos.length ? photos.map(function (g) {
+      (photos.length ? photos.map(function (g, idx) {
         const img = sanitizeUrl(g.cover_url);
-        return '<div class="col-6 col-md-4 col-lg-3"><div class="card border-0 shadow-sm overflow-hidden h-100">' +
-          (img ? '<img src="' + escapeHtml(img) + '" style="height:180px;object-fit:cover;cursor:pointer" data-lightbox="' + escapeHtml(img) + '" data-title="' + escapeHtml(g.title) + '" alt="' + escapeHtml(g.title) + '">' : '<div class="p-5 bg-light text-center text-muted"><i class="bi bi-image fs-2"></i></div>') +
-          '<div class="p-3"><div class="small fw-bold">' + escapeHtml(g.title) + '</div><div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div></div></div>';
+        return '<div class="col-6 col-md-4 col-lg-3 reveal-scale reveal-delay-' + ((idx % 4) + 1) + '"><div class="portal-card portal-card-hover overflow-hidden h-100">' +
+          '<div class="img-zoom-wrap">' +
+          (img ? '<img src="' + escapeHtml(img) + '" class="w-100" style="height:190px;object-fit:cover;cursor:pointer" data-lightbox="' + escapeHtml(img) + '" data-title="' + escapeHtml(g.title) + '" alt="' + escapeHtml(g.title) + '">' : '<div class="p-5 bg-light text-center text-muted"><i class="bi bi-image fs-2"></i></div>') +
+          '</div><div class="p-3"><div class="small fw-bold">' + escapeHtml(g.title) + '</div><div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada album foto.') + '</div>') + '</div></div>';
   }
   if (page === 'galeri-video') {
     const videos = data.galleries.filter(function (g) { return g.media_type === 'video' || g.youtube_url; });
     return pageHeading('Dokumentasi Video', 'Galeri Video', 'Dokumentasi video YouTube resmi sekolah') +
       '<div class="container py-5"><div class="row g-4">' +
-      (videos.length ? videos.map(function (v) {
+      (videos.length ? videos.map(function (v, idx) {
         const id = extractYoutubeId(v.youtube_url);
-        return '<div class="col-md-6"><div class="card border-0 shadow-sm overflow-hidden">' +
+        return '<div class="col-md-6 reveal reveal-delay-' + ((idx % 2) + 1) + '"><div class="portal-card overflow-hidden">' +
           (id ? '<div class="ratio ratio-16x9"><iframe src="https://www.youtube.com/embed/' + escapeHtml(id) + '" allowfullscreen loading="lazy" title="' + escapeHtml(v.title) + '"></iframe></div>' : '') +
           '<div class="p-3 fw-bold small">' + escapeHtml(v.title) + '</div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada video YouTube.') + '</div>') + '</div></div>';
@@ -381,10 +507,13 @@ export function renderPublicPage(page, data, param, onReload) {
   if (page === 'download') {
     return pageHeading('Pusat Berkas', 'Download Dokumen', 'Formulir, panduan, dan dokumen resmi sekolah') +
       '<div class="container py-5"><div class="d-grid gap-3">' +
-      (data.documents.length ? data.documents.map(function (d) {
+      (data.documents.length ? data.documents.map(function (d, idx) {
         const link = sanitizeUrl(d.file_url);
-        return '<div class="card border-0 shadow-sm p-4 d-flex flex-md-row align-items-md-center justify-content-between gap-3"><div><div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(d.category || 'Dokumen') + '</div><div class="fw-bold">' + escapeHtml(d.title) + '</div><div class="small text-muted">' + escapeHtml(d.description || d.file_name) + '</div></div>' +
-          (link ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm flex-shrink-0"><i class="bi bi-download me-1"></i>Unduh</a>' : '') + '</div>';
+        return '<div class="portal-card portal-card-hover p-4 d-flex flex-md-row align-items-md-center justify-content-between gap-3 reveal reveal-delay-' + ((idx % 3) + 1) + '">' +
+          '<div><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(d.category || 'Dokumen') + '</div>' +
+          '<div class="fw-bold fs-6">' + escapeHtml(d.title) + '</div>' +
+          '<div class="small text-muted">' + escapeHtml(d.description || d.file_name) + '</div></div>' +
+          (link ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer" class="btn btn-brand btn-sm rounded-pill px-4 flex-shrink-0"><i class="bi bi-download me-1"></i>Unduh</a>' : '') + '</div>';
       }).join('') : emptyBox('Belum ada dokumen unduhan.')) + '</div></div>';
   }
 
@@ -395,38 +524,40 @@ export function renderPublicPage(page, data, param, onReload) {
     const reqs = per && Array.isArray(per.requirements) ? per.requirements : ['Kartu Keluarga (KK)', 'Rapor / SKL', 'Pas Foto 3x4'];
     return pageHeading('Penerimaan Peserta Didik Baru', per ? per.title : 'PPDB Online', per ? ('Periode: ' + formatDateId(per.start_date) + ' s.d. ' + formatDateId(per.end_date) + ' · Kuota: ' + per.total_quota + ' siswa') : 'Pendaftaran Peserta Didik Baru') +
       '<div class="container py-5"><div class="row g-4">' +
-      '<div class="col-lg-5"><div class="card border-0 shadow-sm p-4 mb-4"><h2 class="h6 fw-bold mb-3">Jalur &amp; Kuota</h2>' +
-      tracks.map(function (t) { return '<div class="d-flex justify-content-between py-2 border-bottom small"><span>' + escapeHtml(t.name) + '</span><strong>' + escapeHtml(t.quota) + ' siswa</strong></div>'; }).join('') +
-      '<h2 class="h6 fw-bold mt-4 mb-2">Persyaratan Berkas</h2><ul class="small text-muted mb-0">' +
-      reqs.map(function (r) { return '<li>' + escapeHtml(r) + '</li>'; }).join('') + '</ul></div></div>' +
-      '<div class="col-lg-7"><div class="card border-0 shadow-sm p-4"><h2 class="h5 fw-bold mb-3">Formulir Pendaftaran Online</h2>' +
-      '<div id="ppdbSuccessBox" class="d-none alert alert-success small"></div>' +
+      '<div class="col-lg-5 reveal-left"><div class="portal-card p-4 p-lg-5 mb-4">' +
+      '<div class="section-eyebrow eyebrow-teal mb-3">Jalur &amp; Kuota</div>' +
+      tracks.map(function (t) { return '<div class="d-flex justify-content-between py-2 border-bottom small"><span class="fw-medium">' + escapeHtml(t.name) + '</span><strong class="tabular-nums" style="color:var(--primary)">' + escapeHtml(t.quota) + ' siswa</strong></div>'; }).join('') +
+      '<div class="section-eyebrow mt-4 mb-2">Persyaratan Berkas</div><ul class="small text-muted mb-0 ps-3">' +
+      reqs.map(function (r) { return '<li class="mb-1">' + escapeHtml(r) + '</li>'; }).join('') + '</ul></div></div>' +
+      '<div class="col-lg-7 reveal-right"><div class="portal-card p-4 p-lg-5"><h2 class="h4 fw-bold mb-3">Formulir Pendaftaran Online</h2>' +
+      '<div id="ppdbSuccessBox" class="d-none alert alert-success rounded-3 small"></div>' +
       '<form id="ppdbPublicForm" class="row g-3">' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input name="fullName" required class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">NISN (10 digit) *</label><input name="nisn" required pattern="\d{10}" class="form-control form-control-sm"></div>' +
-      '<div class="col-md-4"><label class="form-label small fw-semibold">Jenis Kelamin</label><select name="gender" class="form-select form-select-sm"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></div>' +
-      '<div class="col-md-8"><label class="form-label small fw-semibold">Asal Sekolah *</label><input name="originSchool" required class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">Jalur Pendaftaran</label><select name="track" class="form-select form-select-sm">' + tracks.map(function (t) { return '<option>' + escapeHtml(t.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">Rata-rata Nilai</label><input name="averageScore" type="number" step="0.1" min="0" max="100" value="85" class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Orang Tua / Wali *</label><input name="parentName" required class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><label class="form-label small fw-semibold">No. HP / WhatsApp *</label><input name="phone" required class="form-control form-control-sm"></div>' +
-      '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap</label><textarea name="address" rows="2" class="form-control form-control-sm"></textarea></div>' +
-      '<div class="col-12"><label class="form-label small fw-semibold">Upload Berkas KK / Rapor (opsional, PDF/JPG/PNG maks 3MB)</label><input name="docFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-control form-control-sm"></div>' +
-      '<div class="col-12"><button type="submit" class="btn btn-primary fw-semibold px-4"' + (!per ? ' disabled' : '') + '>Kirim Pendaftaran PPDB</button></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Lengkap *</label><input name="fullName" required class="form-control"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">NISN (10 digit) *</label><input name="nisn" required pattern="\\d{10}" class="form-control"></div>' +
+      '<div class="col-md-4"><label class="form-label small fw-semibold">Jenis Kelamin</label><select name="gender" class="form-select"><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></div>' +
+      '<div class="col-md-8"><label class="form-label small fw-semibold">Asal Sekolah *</label><input name="originSchool" required class="form-control"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Jalur Pendaftaran</label><select name="track" class="form-select">' + tracks.map(function (t) { return '<option>' + escapeHtml(t.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Rata-rata Nilai</label><input name="averageScore" type="number" step="0.1" min="0" max="100" value="85" class="form-control"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Orang Tua / Wali *</label><input name="parentName" required class="form-control"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">No. HP / WhatsApp *</label><input name="phone" required class="form-control"></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap</label><textarea name="address" rows="2" class="form-control"></textarea></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Upload Berkas KK / Rapor (opsional, PDF/JPG/PNG maks 3MB)</label><input name="docFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"></div>' +
+      '<div class="col-12 pt-2"><button type="submit" class="btn btn-cta-warm rounded-pill px-4 py-2"' + (!per ? ' disabled' : '') + '><i class="bi bi-send-fill me-2"></i>Kirim Pendaftaran PPDB</button></div>' +
       '</form></div></div></div></div>';
   }
 
   // KONTAK
   if (page === 'kontak') {
+    const contactMapSrc = extractMapEmbedUrl(s.map_embed_url);
     return pageHeading('Hubungi Kami', 'Kontak & Lokasi Sekolah', s.name) +
-      '<div class="container py-5"><div class="row g-4"><div class="col-md-5"><div class="card border-0 shadow-sm p-4 h-100">' +
-      '<h2 class="h6 fw-bold mb-3">Alamat &amp; Saluran Resmi</h2>' +
-      '<p class="small mb-2"><i class="bi bi-geo-alt me-2 text-primary"></i>' + escapeHtml(s.address || '-') + '</p>' +
-      '<p class="small mb-2"><i class="bi bi-telephone me-2 text-primary"></i>' + escapeHtml(s.phone || '-') + '</p>' +
-      '<p class="small mb-2"><i class="bi bi-envelope me-2 text-primary"></i>' + escapeHtml(s.email || '-') + '</p>' +
-      '<p class="small mb-0"><i class="bi bi-globe me-2 text-primary"></i>' + escapeHtml(s.website || '-') + '</p></div></div>' +
-      '<div class="col-md-7"><div class="card border-0 shadow-sm overflow-hidden h-100">' +
-      (sanitizeUrl(s.map_embed_url) ? '<iframe src="' + escapeHtml(sanitizeUrl(s.map_embed_url)) + '" style="width:100%;min-height:280px;border:0" loading="lazy"></iframe>' : '<div class="p-5 text-center text-muted">Peta Google Maps/OSM dapat diatur dari Dashboard Admin → Identitas Sekolah.</div>') +
+      '<div class="container py-5"><div class="row g-4"><div class="col-md-5 reveal-left"><div class="portal-card p-4 p-lg-5 h-100">' +
+      '<div class="section-eyebrow mb-3">Alamat &amp; Saluran Resmi</div>' +
+      '<p class="small mb-3 d-flex gap-2"><i class="bi bi-geo-alt-fill fs-6 flex-shrink-0" style="color:var(--cta-hover)"></i><span>' + escapeHtml(s.address || '-') + '</span></p>' +
+      '<p class="small mb-3 d-flex gap-2"><i class="bi bi-telephone-fill fs-6 flex-shrink-0" style="color:var(--secondary)"></i><span>' + escapeHtml(s.phone || '-') + '</span></p>' +
+      '<p class="small mb-3 d-flex gap-2"><i class="bi bi-envelope-fill fs-6 flex-shrink-0" style="color:var(--primary)"></i><span>' + escapeHtml(s.email || '-') + '</span></p>' +
+      '<p class="small mb-0 d-flex gap-2"><i class="bi bi-globe2 fs-6 flex-shrink-0" style="color:var(--indigo)"></i><span>' + escapeHtml(s.website || '-') + '</span></p></div></div>' +
+      '<div class="col-md-7 reveal-right"><div class="portal-card overflow-hidden h-100">' +
+      (contactMapSrc ? '<iframe src="' + escapeHtml(contactMapSrc) + '" style="width:100%;min-height:320px;border:0" loading="lazy" title="Peta Lokasi Sekolah"></iframe>' : '<div class="p-5 text-center text-muted d-flex flex-column align-items-center justify-content-center h-100" style="min-height:280px;background:linear-gradient(135deg,#eff6ff,#ecfdf5)"><i class="bi bi-map fs-1 mb-2" style="color:var(--primary)"></i>Peta Google Maps/OSM dapat diatur dari Dashboard Admin → Identitas Sekolah.</div>') +
       '</div></div></div></div>';
   }
 
@@ -437,30 +568,34 @@ export function renderPublicPage(page, data, param, onReload) {
     const matchedTeachers = data.teachers.filter(function (t) { return (t.name + ' ' + (t.subject || '')).toLowerCase().includes(q); });
     return pageHeading('Pencarian Portal', 'Hasil Pencarian: "' + (param || '') + '"', (matchedNews.length + matchedTeachers.length) + ' hasil ditemukan') +
       '<div class="container py-5">' +
-      (matchedNews.length ? '<h2 class="h6 fw-bold mb-2">Berita</h2><div class="list-group mb-4">' + matchedNews.map(function (n) { return '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="list-group-item list-group-item-action fw-semibold">' + escapeHtml(n.title) + '</a>'; }).join('') + '</div>' : '') +
-      (matchedTeachers.length ? '<h2 class="h6 fw-bold mb-2">Guru</h2><div class="list-group">' + matchedTeachers.map(function (t) { return '<div class="list-group-item"><strong>' + escapeHtml(t.name) + '</strong> — ' + escapeHtml(t.subject) + '</div>'; }).join('') + '</div>' : '') +
+      (matchedNews.length ? '<h2 class="h5 fw-bold mb-3">Berita</h2><div class="d-grid gap-2 mb-4">' + matchedNews.map(function (n) { return '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="portal-card portal-card-hover p-3 text-decoration-none text-dark fw-semibold">' + escapeHtml(n.title) + '</a>'; }).join('') + '</div>' : '') +
+      (matchedTeachers.length ? '<h2 class="h5 fw-bold mb-3">Guru</h2><div class="d-grid gap-2">' + matchedTeachers.map(function (t) { return '<div class="portal-card p-3"><strong>' + escapeHtml(t.name) + '</strong> — <span class="text-muted">' + escapeHtml(t.subject) + '</span></div>'; }).join('') + '</div>' : '') +
       (!matchedNews.length && !matchedTeachers.length ? emptyBox('Tidak ada hasil yang cocok dengan kata kunci tersebut.') : '') + '</div>';
   }
 
-  return pageHeading('Halaman', 'Halaman tidak ditemukan', '') + '<div class="container py-5"><a href="#beranda" class="btn btn-primary btn-sm">Kembali ke Beranda</a></div>';
+  return pageHeading('Halaman', 'Halaman tidak ditemukan', '') + '<div class="container py-5"><a href="#beranda" class="btn btn-brand btn-sm rounded-pill px-4">Kembali ke Beranda</a></div>';
 }
 
 export function bindPublicPageEvents(page, data) {
   if ((page === 'statistik-siswa' || page === 'rombel') && window.Chart) {
     const canvas = document.getElementById('chartStudentPublic');
     if (canvas) {
+      const palette = ['#1d4ed8', '#312e81', '#0d9488', '#10b981', '#f59e0b', '#0284c7'];
+      const barColors = data.classes.length
+        ? data.classes.map(function (_, i) { return palette[i % palette.length]; })
+        : ['#1d4ed8'];
       new window.Chart(canvas, {
         type: 'bar',
         data: {
           labels: data.classes.length ? data.classes.map(function (c) { return c.name; }) : ['Belum Ada Data'],
-          datasets: [{ label: 'Jumlah Siswa', data: data.classes.length ? data.classes.map(function (c) { return Number(c.student_count) || 0; }) : [0], backgroundColor: '#1d4ed8', borderRadius: 6 }],
+          datasets: [{ label: 'Jumlah Siswa', data: data.classes.length ? data.classes.map(function (c) { return Number(c.student_count) || 0; }) : [0], backgroundColor: barColors, borderRadius: 8 }],
         },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
       });
     }
   }
 
-  if (page === 'galeri-foto') {
+  if (!page || page === 'beranda' || page === 'galeri-foto') {
     document.querySelectorAll('[data-lightbox]').forEach(function (img) {
       img.addEventListener('click', function () {
         const modalImg = document.getElementById('lightboxImg');

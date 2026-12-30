@@ -3,34 +3,79 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>School Portal CMS v1.0 Fix — Supabase + GitHub Pages</title>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <title>SMP Negeri 3 Gangga — Portal Resmi Sekolah</title>
+  <meta name="description" content="Portal resmi SMP Negeri 3 Gangga: profil sekolah, berita, pengumuman, agenda, guru & tendik, prestasi, galeri kegiatan, dan PPDB Online." />
+  <meta property="og:title" content="SMP Negeri 3 Gangga — Portal Resmi Sekolah" />
+  <meta property="og:description" content="Portal resmi informasi akademik, berita, prestasi, galeri kegiatan, dan layanan PPDB Online SMP Negeri 3 Gangga." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <div id="portal-root"><div class="d-flex justify-content-center align-items-center min-vh-100 text-muted small"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Memuat portal sekolah...</div></div>
+  <div id="portal-root">
+    <div class="portal-loader d-flex flex-column justify-content-center align-items-center min-vh-100 text-center px-3">
+      <div class="loader-ring mb-3" aria-hidden="true"></div>
+      <div class="fw-bold text-dark fs-6">Memuat Portal Sekolah</div>
+      <div class="text-muted small mt-1">Menghubungkan informasi terbaru...</div>
+    </div>
+  </div>
 
   <!-- Mobile Offcanvas Drawer (terpisah dari sticky header agar scroll mulus) -->
-  <div class="offcanvas offcanvas-end" tabindex="-1" id="mobileDrawer" aria-labelledby="mobileDrawerLabel">
-    <div class="offcanvas-header border-bottom">
-      <h5 class="offcanvas-title fw-bold fs-6" id="mobileDrawerLabel">Menu Navigasi</h5>
-      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
+  <div class="offcanvas offcanvas-end mobile-drawer" tabindex="-1" id="mobileDrawer" aria-labelledby="mobileDrawerLabel">
+    <div class="offcanvas-header drawer-header text-white border-0">
+      <div class="d-flex align-items-center gap-2">
+        <span class="drawer-header-icon d-inline-flex align-items-center justify-content-center rounded-3">
+          <i class="bi bi-grid-1x2-fill"></i>
+        </span>
+        <div>
+          <h5 class="offcanvas-title fw-bold fs-6 mb-0" id="mobileDrawerLabel">Menu Navigasi</h5>
+          <div class="small text-white-50" style="font-size:11px">Portal Resmi Sekolah</div>
+        </div>
+      </div>
+      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
     </div>
-    <div class="offcanvas-body" id="mobileDrawerBody"></div>
+    <div class="offcanvas-body p-3" id="mobileDrawerBody"></div>
   </div>
 
   <!-- Modal Login Supabase Auth -->
   <div class="modal fade" id="loginModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width:400px">
-      <form id="supabaseLoginForm" class="modal-content border-0 shadow">
-        <div class="modal-header border-bottom"><h5 class="modal-title fw-bold fs-6">Login Dashboard Admin</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
-        <div class="modal-body p-4">
-          <div id="loginErrorBox" class="alert alert-danger small d-none"></div>
-          <div class="mb-3"><label class="form-label small fw-semibold">Email Admin</label><input name="email" type="email" required class="form-control form-control-sm" placeholder="admin@sekolah.sch.id"></div>
-          <div class="mb-3"><label class="form-label small fw-semibold">Kata Sandi</label><input name="password" type="password" required class="form-control form-control-sm" placeholder="••••••••"></div>
-          <button type="submit" class="btn btn-primary btn-sm w-100 fw-semibold py-2">Masuk ke Dashboard</button>
+    <div class="modal-dialog modal-dialog-centered" style="max-width:420px">
+      <form id="supabaseLoginForm" class="modal-content login-modal-content border-0 shadow-lg overflow-hidden">
+        <div class="modal-header login-modal-header text-white border-0 px-4 py-3">
+          <div class="d-flex align-items-center gap-2">
+            <span class="login-icon-badge d-inline-flex align-items-center justify-content-center rounded-3">
+              <i class="bi bi-shield-lock-fill"></i>
+            </span>
+            <div>
+              <h5 class="modal-title fw-bold fs-6 mb-0">Login Dashboard Admin</h5>
+              <div class="small text-white-50" style="font-size:11px">Akses khusus pengelola portal</div>
+            </div>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body p-4 bg-white">
+          <div id="loginErrorBox" class="alert alert-danger small rounded-3 d-none"></div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold text-dark">Email Admin</label>
+            <div class="input-group">
+              <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-envelope"></i></span>
+              <input name="email" type="email" required autocomplete="username" class="form-control border-start-0" placeholder="Masukkan email admin" />
+            </div>
+          </div>
+          <div class="mb-4">
+            <label class="form-label small fw-semibold text-dark">Kata Sandi</label>
+            <div class="input-group">
+              <span class="input-group-text bg-light border-end-0 text-muted"><i class="bi bi-key"></i></span>
+              <input name="password" type="password" required autocomplete="current-password" class="form-control border-start-0" placeholder="Masukkan kata sandi" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-brand w-100 fw-semibold py-2 rounded-3">
+            <i class="bi bi-box-arrow-in-right me-1"></i>Masuk ke Dashboard
+          </button>
         </div>
       </form>
     </div>
@@ -39,12 +84,22 @@
   <!-- Modal Lightbox Galeri -->
   <div class="modal fade" id="lightboxModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-      <div class="modal-content bg-dark text-white border-0">
-        <div class="modal-header border-secondary"><h6 class="modal-title" id="lightboxTitle">Foto</h6><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
-        <div class="modal-body text-center p-2"><img id="lightboxImg" src="" alt="" class="img-fluid rounded"></div>
+      <div class="modal-content bg-dark text-white border-0 rounded-4 overflow-hidden shadow-lg">
+        <div class="modal-header border-secondary border-opacity-50 px-4">
+          <h6 class="modal-title fw-semibold" id="lightboxTitle">Foto</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body text-center p-3 bg-black">
+          <img id="lightboxImg" src="" alt="" class="img-fluid rounded-3" style="max-height:76vh;object-fit:contain" />
+        </div>
       </div>
     </div>
   </div>
+
+  <!-- Tombol Kembali ke Atas -->
+  <button type="button" id="backToTopBtn" class="back-to-top" aria-label="Kembali ke atas" title="Kembali ke atas">
+    <i class="bi bi-arrow-up"></i>
+  </button>
 
   <!-- Toast Notifikasi -->
   <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer" style="z-index:1080"></div>
