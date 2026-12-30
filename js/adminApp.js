@@ -3,7 +3,7 @@ import { SUPABASE_CONFIG } from './config.js';
 import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
-import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
+import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
 import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
 
 const ADMIN_MODULES = [
@@ -309,12 +309,13 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
     return;
   }
 
-  // 4. BERITA (Edit + Upload + Atur Posisi Gambar & Pratinjau Langsung)
+  // 4. BERITA (Edit + Tanggal Publikasi + Upload + Atur Posisi Gambar & Pratinjau Langsung)
   if (mod === 'berita') {
-    const { data: rows } = await supabase.from('news').select('*').eq('school_id', sid).order('id', { ascending: false });
+    const { data: rows } = await supabase.from('news').select('*').eq('school_id', sid).order('published_at', { ascending: false }).order('id', { ascending: false });
     const list = rows || [];
     const targetEditId = editContext && editContext.id ? String(editContext.id) : '';
     const initialEdit = targetEditId ? list.find(function (r) { return String(r.id) === targetEditId; }) || null : null;
+    const initialDateVal = initialEdit && initialEdit.published_at ? toDateInputValue(initialEdit.published_at) : toDateInputValue(new Date());
     const initImg = parseImageWithPos(initialEdit ? initialEdit.thumbnail_url : '');
     let editingId = initialEdit ? initialEdit.id : null;
     let imgState = {
@@ -357,8 +358,9 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       '</div></div>' +
 
       '<div class="row g-3">' +
-      '<div class="col-md-8"><label class="form-label small fw-semibold">Judul Berita *</label><input name="title" required value="' + escapeHtml(initialEdit ? initialEdit.title : '') + '" placeholder="Judul berita..." class="form-control form-control-sm"></div>' +
-      '<div class="col-md-4"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm"><option value="Published"' + (initialEdit && initialEdit.status === 'Draft' ? '' : ' selected') + '>Published (Terbit)</option><option value="Draft"' + (initialEdit && initialEdit.status === 'Draft' ? ' selected' : '') + '>Draft (Konsep)</option></select></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Judul Berita *</label><input name="title" required value="' + escapeHtml(initialEdit ? initialEdit.title : '') + '" placeholder="Judul berita..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-3"><label class="form-label small fw-semibold">Tanggal Publikasi *</label><input name="published_at" type="date" required value="' + escapeHtml(initialDateVal) + '" class="form-control form-control-sm"></div>' +
+      '<div class="col-md-3"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm"><option value="Published"' + (initialEdit && initialEdit.status === 'Draft' ? '' : ' selected') + '>Published (Terbit)</option><option value="Draft"' + (initialEdit && initialEdit.status === 'Draft' ? ' selected' : '') + '>Draft (Konsep)</option></select></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Ringkasan Singkat</label><input name="excerpt" value="' + escapeHtml(initialEdit ? (initialEdit.excerpt || '') : '') + '" placeholder="Ringkasan singkat yang tampil di kartu berita..." class="form-control form-control-sm"></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Isi Lengkap Berita *</label><textarea name="content" rows="5" required placeholder="Isi lengkap berita..." class="form-control form-control-sm">' + escapeHtml(initialEdit ? (initialEdit.content || '') : '') + '</textarea></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">URL Gambar Utama (opsional)</label><input name="thumbnail_url" value="' + escapeHtml(initImg.url) + '" placeholder="https://..." class="form-control form-control-sm"></div>' +
@@ -434,6 +436,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
     const urlInput = form.querySelector('[name="thumbnail_url"]');
     const fileInput = form.querySelector('[name="image_file"]');
     const titleInput = form.querySelector('[name="title"]');
+    const dateInput = form.querySelector('[name="published_at"]');
     const contentInput = form.querySelector('[name="content"]');
     const stage = document.getElementById('imgPosStage');
     const previewEl = document.getElementById('imgPosPreviewEl');
@@ -486,12 +489,13 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
 
       // Live mini article layout preview
       const previewTitle = escapeHtml(titleInput.value || 'Judul Berita Sekolah Anda');
+      const previewDate = escapeHtml(formatDateId(fromDateInputToIso(dateInput?.value, initialEdit ? initialEdit.published_at : null)));
       const previewText = escapeHtml((contentInput.value || 'Isi lengkap berita akan tampil berdampingan atau di bawah gambar sesuai tata letak yang Anda pilih di atas.').slice(0, 180));
       const miniHeight = Math.max(100, Math.round(imgState.height * 0.34));
       const imgBlock = src
         ? '<img src="' + escapeHtml(src) + '" alt="" class="rounded-3 w-100 border" style="height:' + miniHeight + 'px;object-fit:' + imgState.fit + ';object-position:' + posStr + ';background:#f1f5f9">'
         : '<div class="rounded-3 d-flex align-items-center justify-content-center text-muted border bg-light" style="height:105px;font-size:12px"><i class="bi bi-image me-1"></i>Belum ada gambar</div>';
-      const textBlock = '<div><div class="fw-bold small mb-1">' + previewTitle + '</div><div class="text-muted" style="font-size:11.5px;line-height:1.55">' + previewText + '</div></div>';
+      const textBlock = '<div><div class="text-muted mb-1" style="font-size:11px"><i class="bi bi-calendar3 me-1"></i>' + previewDate + '</div><div class="fw-bold small mb-1">' + previewTitle + '</div><div class="text-muted" style="font-size:11.5px;line-height:1.55">' + previewText + '</div></div>';
 
       if (imgState.layout === 'left') {
         miniPreview.innerHTML = '<div class="row g-3 align-items-start"><div class="col-5">' + imgBlock + '</div><div class="col-7">' + textBlock + '</div></div>';
@@ -551,6 +555,8 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       updateImageStudioUI();
     });
     titleInput.addEventListener('input', updateImageStudioUI);
+    dateInput?.addEventListener('input', updateImageStudioUI);
+    dateInput?.addEventListener('change', updateImageStudioUI);
     contentInput.addEventListener('input', updateImageStudioUI);
     fileInput.addEventListener('change', function () {
       if (localPreviewUrl) { URL.revokeObjectURL(localPreviewUrl); localPreviewUrl = ''; }
@@ -600,6 +606,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         content: fd.get('content'),
         thumbnail_url: finalThumb,
         status: fd.get('status'),
+        published_at: fromDateInputToIso(fd.get('published_at'), initialEdit ? initialEdit.published_at : null),
       };
       let error = null;
       if (editingId) {
@@ -607,7 +614,6 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         error = res.error;
       } else {
         payload.slug = slugify(fd.get('title')) + '-' + String(Date.now()).slice(-4);
-        payload.published_at = new Date().toISOString();
         const res = await supabase.from('news').insert(payload);
         error = res.error;
       }

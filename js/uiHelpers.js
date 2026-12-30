@@ -64,6 +64,30 @@ export function formatDateId(dateStr) {
   }
 }
 
+export function toDateInputValue(dateStr) {
+  if (!dateStr) return '';
+  var s = String(dateStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  var d = new Date(s);
+  if (isNaN(d.getTime())) return '';
+  var y = d.getFullYear();
+  var m = String(d.getMonth() + 1).padStart(2, '0');
+  var day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+export function fromDateInputToIso(dateInput, existingIso) {
+  var s = String(dateInput || '').trim();
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return existingIso || new Date().toISOString();
+  if (existingIso && toDateInputValue(existingIso) === s) {
+    return existingIso;
+  }
+  var d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+  if (isNaN(d.getTime())) return existingIso || new Date().toISOString();
+  return d.toISOString();
+}
+
 export function extractYoutubeId(url) {
   if (!url) return '';
   var s = String(url).trim();
