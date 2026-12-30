@@ -4,6 +4,7 @@ import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
 import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
+import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
 
 const ADMIN_MODULES = [
   { id: 'dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
@@ -714,8 +715,48 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       return String(raw);
     }
 
+    const importCfg = IMPORT_CONFIGS[mod] || null;
+    const importCardHtml = importCfg ? (
+      '<section class="excel-import-card p-3 p-md-4 mb-4" aria-label="Import Excel ' + escapeHtml(importCfg.title) + '">' +
+      '<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3">' +
+      '<div class="d-flex align-items-start gap-3">' +
+      '<div class="excel-import-icon" aria-hidden="true"><i class="bi bi-file-earmark-spreadsheet"></i></div>' +
+      '<div>' +
+      '<h2 class="h6 fw-bold mb-1">Import Excel ' + escapeHtml(importCfg.title) + '</h2>' +
+      '<p class="small text-muted mb-0">Unggah file <strong>.xlsx</strong>, <strong>.xls</strong>, atau <strong>.csv</strong> untuk menambah banyak data sekaligus.' +
+      (importCfg.uniqueKey ? ' <strong>NISN yang sudah ada akan diperbarui otomatis.</strong>' : '') +
+      '</p>' +
+      '</div></div>' +
+      '<div class="d-flex flex-wrap gap-2 flex-shrink-0">' +
+      '<button type="button" id="btnDownloadXlsx" class="btn btn-teal btn-sm fw-semibold text-nowrap"><i class="bi bi-download me-1"></i>Download Template Excel (.xlsx)</button>' +
+      '<button type="button" id="btnDownloadCsv" class="btn btn-outline-secondary btn-sm fw-semibold text-nowrap bg-white"><i class="bi bi-filetype-csv me-1"></i>Template CSV</button>' +
+      '</div></div>' +
+
+      '<details class="mb-3">' +
+      '<summary class="small fw-semibold text-primary" style="cursor:pointer"><i class="bi bi-info-circle me-1"></i>Lihat Kolom Acuan Template (' + importCfg.columns.length + ' kolom)</summary>' +
+      '<div class="mt-2 bg-white border rounded-3 overflow-hidden"><div class="table-responsive">' +
+      '<table class="table table-sm small mb-0"><thead class="table-light"><tr><th>Nama Kolom</th><th style="width:90px">Status</th><th>Keterangan Pengisian</th></tr></thead><tbody>' +
+      importCfg.columns.map(function (c) {
+        return '<tr><td class="fw-semibold text-nowrap">' + escapeHtml(c.label) + (c.required ? ' <span class="text-danger">*</span>' : '') + '</td>' +
+          '<td>' + (c.required ? '<span class="text-danger fw-semibold">Wajib</span>' : '<span class="text-muted">Opsional</span>') + '</td>' +
+          '<td class="text-muted">' + escapeHtml(c.note) + '</td></tr>';
+      }).join('') +
+      '</tbody></table></div></div></details>' +
+
+      '<div class="excel-dropzone" id="excelDropzone">' +
+      '<input type="file" id="excelFileInput" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" aria-label="Pilih file Excel atau CSV ' + escapeHtml(importCfg.title) + '">' +
+      '<i class="bi bi-cloud-arrow-up fs-2 text-primary d-block mb-1" aria-hidden="true"></i>' +
+      '<div class="fw-semibold small text-dark">Klik untuk pilih file atau seret file Excel ke sini</div>' +
+      '<div class="text-muted" style="font-size:12px">Gunakan template di atas sebagai acuan agar semua kolom terbaca rapi (angka 0 di depan NIP/NISN/HP tetap aman).</div>' +
+      '</div>' +
+
+      '<div id="excelPreviewArea" class="excel-preview-box p-3 mt-3 d-none"></div>' +
+      '</section>'
+    ) : '';
+
     body.innerHTML =
       (loadErr ? '<div class="alert alert-warning small">Catatan akses: ' + escapeHtml(loadErr.message) + '. Pastikan Anda sudah menjalankan <code>supabase/upgrade_policies_and_seed.sql</code> di Supabase SQL Editor.</div>' : '') +
+      importCardHtml +
       '<form id="formCrud" class="card border-0 shadow-sm p-4 mb-4">' +
       '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
       '<h2 class="h6 fw-bold mb-0">' + (initialEdit ? '<i class="bi bi-pencil-square text-primary me-1"></i>Edit ' : '<i class="bi bi-plus-circle text-primary me-1"></i>Tambah ') + escapeHtml(cfg.title) + '</h2>' +
@@ -747,6 +788,171 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
     };
     document.getElementById('btnCancelCrudEdit')?.addEventListener('click', cancelCrud);
     document.getElementById('btnCancelCrudEdit2')?.addEventListener('click', cancelCrud);
+
+    // Wire Excel Import UI when available (guru, tendik, siswa)
+    if (importCfg) {
+      const btnXlsx = document.getElementById('btnDownloadXlsx');
+      const btnCsv = document.getElementById('btnDownloadCsv');
+      const dropzone = document.getElementById('excelDropzone');
+      const fileInput = document.getElementById('excelFileInput');
+      const previewArea = document.getElementById('excelPreviewArea');
+      let pendingImport = null;
+
+      btnXlsx?.addEventListener('click', function () {
+        downloadTemplateXlsx(mod);
+        showToast('Template Excel ' + importCfg.title + ' (.xlsx) diunduh.', 'success');
+      });
+      btnCsv?.addEventListener('click', function () {
+        downloadTemplateCsv(mod);
+        showToast('Template CSV ' + importCfg.title + ' (.csv) diunduh.', 'success');
+      });
+
+      function resetExcelImport() {
+        pendingImport = null;
+        if (fileInput) fileInput.value = '';
+        if (previewArea) {
+          previewArea.innerHTML = '';
+          previewArea.classList.add('d-none');
+        }
+      }
+
+      function renderExcelPreview(fileName, result) {
+        if (!previewArea) return;
+        const valid = result.validRows || [];
+        const invalid = result.invalidRows || [];
+        const skipped = result.skippedEmpty || 0;
+        const previewLimit = 100;
+        const colLabel = function (key) {
+          const found = importCfg.columns.find(function (c) { return c.key === key; });
+          return found ? found.label : key;
+        };
+
+        let html =
+          '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+          '<div class="small">' +
+          '<div class="fw-bold text-dark"><i class="bi bi-file-earmark-check text-success me-1"></i>' + escapeHtml(fileName) + '</div>' +
+          '<div class="text-muted">' +
+          '<strong class="text-success">' + valid.length + ' baris valid</strong> siap diimport' +
+          (invalid.length ? ' · <strong class="text-danger">' + invalid.length + ' baris error/dilewati</strong>' : '') +
+          (skipped ? ' · ' + skipped + ' baris kosong diabaikan' : '') +
+          '</div></div>' +
+          '<div class="d-flex flex-wrap gap-2">' +
+          '<button type="button" id="btnCancelExcelImport" class="btn btn-outline-secondary btn-sm">Batal / Ganti File</button>' +
+          '<button type="button" id="btnConfirmExcelImport" class="btn btn-primary btn-sm fw-semibold"' + (valid.length ? '' : ' disabled') + '><i class="bi bi-database-add me-1"></i>Import Sekarang (' + valid.length + ' Data)</button>' +
+          '</div></div>';
+
+        if (invalid.length) {
+          const shownErrors = invalid.slice(0, 15);
+          html +=
+            '<div class="alert alert-danger py-2 px-3 small mb-3">' +
+            '<div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>Baris yang dilewati karena error:</div>' +
+            '<ul class="mb-0 ps-3">' +
+            shownErrors.map(function (er) {
+              return '<li>Baris Excel #' + er.rowNum + ': ' + escapeHtml(er.reason) + '</li>';
+            }).join('') +
+            (invalid.length > 15 ? '<li>...dan ' + (invalid.length - 15) + ' baris error lainnya.</li>' : '') +
+            '</ul></div>';
+        }
+
+        if (valid.length) {
+          html +=
+            '<div class="table-responsive border rounded-3" style="max-height:280px;overflow-y:auto">' +
+            '<table class="table table-sm table-hover align-middle small mb-0"><thead class="table-light sticky-top"><tr><th style="width:48px">#</th>' +
+            importCfg.previewCols.map(function (k) { return '<th>' + escapeHtml(colLabel(k)) + '</th>'; }).join('') +
+            '</tr></thead><tbody>' +
+            valid.slice(0, previewLimit).map(function (row, idx) {
+              return '<tr><td class="text-muted tabular-nums">' + (idx + 1) + '</td>' +
+                importCfg.previewCols.map(function (k) { return '<td>' + escapeHtml(row[k] ?? '-') + '</td>'; }).join('') +
+                '</tr>';
+            }).join('') +
+            '</tbody></table></div>' +
+            (valid.length > previewLimit ? '<div class="small text-muted mt-2">Menampilkan ' + previewLimit + ' dari ' + valid.length + ' baris valid. Seluruh ' + valid.length + ' baris akan diimport saat tombol ditekan.</div>' : '');
+        } else if (!invalid.length) {
+          html += '<div class="alert alert-warning small mb-0">Tidak ditemukan baris data di dalam file. Pastikan baris pertama adalah judul kolom sesuai template.</div>';
+        }
+
+        previewArea.innerHTML = html;
+        previewArea.classList.remove('d-none');
+
+        document.getElementById('btnCancelExcelImport')?.addEventListener('click', resetExcelImport);
+        document.getElementById('btnConfirmExcelImport')?.addEventListener('click', async function (ev) {
+          if (!pendingImport || !pendingImport.validRows.length) return;
+          const btn = ev.currentTarget;
+          const rowsToSave = pendingImport.validRows;
+          const batchSize = 100;
+          let importedCount = 0;
+
+          btn.disabled = true;
+          const cancelBtn = document.getElementById('btnCancelExcelImport');
+          if (cancelBtn) cancelBtn.disabled = true;
+
+          try {
+            for (let i = 0; i < rowsToSave.length; i += batchSize) {
+              const batch = rowsToSave.slice(i, i + batchSize);
+              btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Mengimport ' + Math.min(i + batch.length, rowsToSave.length) + '/' + rowsToSave.length + '...';
+              const res = importCfg.uniqueKey
+                ? await supabase.from(importCfg.table).upsert(batch, { onConflict: importCfg.uniqueKey })
+                : await supabase.from(importCfg.table).insert(batch);
+              if (res.error) {
+                throw new Error(res.error.message);
+              }
+              importedCount += batch.length;
+            }
+            await logAudit(profile, 'IMPORT', importCfg.title, 'Mengimport ' + importedCount + ' data dari file ' + fileName);
+            showToast('Berhasil mengimport ' + importedCount + ' ' + importCfg.title + ' ke Supabase!', 'success');
+            const fresh = await onRefreshData();
+            if (fresh) Object.assign(data, fresh);
+            renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
+          } catch (err) {
+            showToast('Import terhenti setelah ' + importedCount + ' data: ' + err.message, 'danger');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-database-add me-1"></i>Import Ulang (' + rowsToSave.length + ' Data)';
+            if (cancelBtn) cancelBtn.disabled = false;
+          }
+        });
+      }
+
+      async function handleSpreadsheetFile(file) {
+        if (!file) return;
+        const ext = String(file.name || '').toLowerCase();
+        if (!ext.endsWith('.xlsx') && !ext.endsWith('.xls') && !ext.endsWith('.csv') && !ext.endsWith('.txt')) {
+          showToast('Format file tidak didukung. Gunakan .xlsx, .xls, atau .csv.', 'warning');
+          resetExcelImport();
+          return;
+        }
+        try {
+          if (previewArea) {
+            previewArea.classList.remove('d-none');
+            previewArea.innerHTML = '<div class="small text-muted py-2"><span class="spinner-border spinner-border-sm me-2"></span>Membaca file ' + escapeHtml(file.name) + '...</div>';
+          }
+          const rawRows = await readSpreadsheetFile(file);
+          const mapped = mapRowsForModule(mod, rawRows, sid);
+          pendingImport = mapped;
+          renderExcelPreview(file.name, mapped);
+        } catch (err) {
+          showToast('Gagal membaca file: ' + err.message, 'danger');
+          resetExcelImport();
+        }
+      }
+
+      fileInput?.addEventListener('change', function () {
+        const f = fileInput.files && fileInput.files[0];
+        if (f) handleSpreadsheetFile(f);
+      });
+      dropzone?.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+      dropzone?.addEventListener('dragleave', function () {
+        dropzone.classList.remove('dragover');
+      });
+      dropzone?.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+        const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleSpreadsheetFile(f);
+      });
+    }
 
     document.getElementById('formCrud').addEventListener('submit', async function (e) {
       e.preventDefault();
