@@ -11,6 +11,48 @@ export function sanitizeUrl(url) {
   return '';
 }
 
+export const NEWS_IMAGE_LAYOUTS = ['top', 'left', 'right', 'full', 'bottom'];
+
+export function parseImageWithPos(rawUrl) {
+  var safe = sanitizeUrl(rawUrl);
+  if (!safe) return { url: '', x: 50, y: 50, fit: 'cover', layout: 'top', height: 400 };
+  var hashIdx = safe.indexOf('#imgpos=');
+  if (hashIdx === -1) return { url: safe, x: 50, y: 50, fit: 'cover', layout: 'top', height: 400 };
+  var url = safe.slice(0, hashIdx);
+  var raw = safe.slice(hashIdx + 8).split('&')[0];
+  var parts = raw.split(',');
+  var clamp = function (n, min, max, fallback) {
+    var v = Number(n);
+    return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+  };
+  var fit = parts[2] === 'contain' ? 'contain' : 'cover';
+  var layout = NEWS_IMAGE_LAYOUTS.indexOf(parts[3]) !== -1 ? parts[3] : 'top';
+  return {
+    url: url,
+    x: clamp(parts[0], 0, 100, 50),
+    y: clamp(parts[1], 0, 100, 50),
+    fit: fit,
+    layout: layout,
+    height: clamp(parts[4], 200, 680, 400),
+  };
+}
+
+export function buildImageWithPos(rawUrl, opts) {
+  var cleanBase = sanitizeUrl(String(rawUrl || '').split('#imgpos=')[0].trim());
+  if (!cleanBase) return '';
+  var clamp = function (n, min, max, fallback) {
+    var v = Number(n);
+    return Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback;
+  };
+  var x = clamp(opts && opts.x, 0, 100, 50);
+  var y = clamp(opts && opts.y, 0, 100, 50);
+  var fit = opts && opts.fit === 'contain' ? 'contain' : 'cover';
+  var layout = opts && NEWS_IMAGE_LAYOUTS.indexOf(opts.layout) !== -1 ? opts.layout : 'top';
+  var height = clamp(opts && opts.height, 200, 680, 400);
+  if (x === 50 && y === 50 && fit === 'cover' && layout === 'top' && height === 400) return cleanBase;
+  return cleanBase + '#imgpos=' + [x, y, fit, layout, height].join(',');
+}
+
 export function formatDateId(dateStr) {
   if (!dateStr) return '-';
   try {

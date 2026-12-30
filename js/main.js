@@ -1,6 +1,6 @@
 import { fetchPortalBootstrap, splitDesktopMenus, renderPublicPage, bindPublicPageEvents } from './publicApp.js';
 import { renderAdminShell } from './adminApp.js';
-import { getActiveProfile, signInWithEmail } from './auth.js';
+import { RBAC_MENUS, getActiveProfile, signInWithEmail } from './auth.js';
 import { escapeHtml, sanitizeUrl, showToast } from './uiHelpers.js';
 
 let portalData = null;
@@ -126,6 +126,15 @@ function renderPublicLayout() {
     hasVal(s.phone) ? '<i class="bi bi-telephone me-1"></i>' + escapeHtml(s.phone) : '',
   ].filter(Boolean).join(' · ');
 
+  const roleCode = activeProfile?.roles?.code || '';
+  const allowedMods = activeProfile ? (RBAC_MENUS[roleCode] || RBAC_MENUS.editor) : [];
+  const editCtx = activeProfile
+    ? {
+        canEdit: true,
+        canEditModule: function (mod) { return allowedMods.indexOf(mod) !== -1; },
+      }
+    : { canEdit: false };
+
   root.innerHTML =
     '<div class="topbar d-none d-md-block">' +
     '<div class="container py-2 d-flex justify-content-between align-items-center gap-3">' +
@@ -156,7 +165,7 @@ function renderPublicLayout() {
       : '') +
     '</ul></div></nav></header>' +
 
-    '<main class="min-vh-100" style="overflow-x:clip">' + renderPublicPage(page, portalData, param) + '</main>' +
+    '<main class="min-vh-100" style="overflow-x:clip">' + renderPublicPage(page, portalData, param, editCtx) + '</main>' +
 
     footerWaveSvg() +
     '<footer class="site-footer pt-4 pb-4"><div class="container"><div class="row g-4 pb-4 border-bottom border-light border-opacity-10">' +
@@ -227,6 +236,19 @@ function renderPublicLayout() {
     location.hash = '#cari/' + encodeURIComponent(q || '');
   });
 
+  document.querySelectorAll('[data-quick-edit]').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const mod = btn.getAttribute('data-quick-edit') || 'dashboard';
+      const id = btn.getAttribute('data-edit-id');
+      if (!activeProfile) return;
+      currentMode = 'admin';
+      renderApp(mod, id ? { id: id } : null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
   bindPublicPageEvents(page, portalData);
   initScrollReveal();
   syncScrollUI();
@@ -237,7 +259,7 @@ function openLoginModal() {
   if (modalEl && window.bootstrap) new window.bootstrap.Modal(modalEl).show();
 }
 
-function renderApp() {
+function renderApp(adminModule, editContext) {
   const root = document.getElementById('portal-root');
   if (currentMode === 'admin' && activeProfile) {
     if (revealObserver) {
@@ -245,13 +267,17 @@ function renderApp() {
       revealObserver = null;
     }
     syncScrollUI();
-    renderAdminShell(root, portalData, activeProfile, 'dashboard', function () {
+    renderAdminShell(root, portalData, activeProfile, adminModule || 'dashboard', async function () {
       currentMode = 'public';
+      try {
+        portalData = await fetchPortalBootstrap();
+      } catch (e) { /* keep cached portalData */ }
       renderPublicLayout();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }, async function () {
       portalData = await fetchPortalBootstrap();
       return portalData;
-    });
+    }, editContext || null);
   } else {
     renderPublicLayout();
   }

@@ -3,7 +3,7 @@ import { SUPABASE_CONFIG } from './config.js';
 import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
-import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId } from './uiHelpers.js';
+import { escapeHtml, slugify, toCsv, downloadTextFile, showToast, formatDateId, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
 
 const ADMIN_MODULES = [
   { id: 'dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
@@ -142,7 +142,7 @@ async function logAudit(profile, action, moduleName, detail) {
   } catch (e) { /* silent */ }
 }
 
-export async function renderAdminShell(root, data, profile, activeModule, onExitToPublic, onRefreshData) {
+export async function renderAdminShell(root, data, profile, activeModule, onExitToPublic, onRefreshData, editContext) {
   const roleCode = profile?.roles?.code || 'editor';
   const allowed = RBAC_MENUS[roleCode] || RBAC_MENUS.editor;
   const menus = ADMIN_MODULES.filter(function (m) { return allowed.indexOf(m.id) !== -1; });
@@ -172,7 +172,7 @@ export async function renderAdminShell(root, data, profile, activeModule, onExit
 
   root.querySelectorAll('[data-admin-mod]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      renderAdminShell(root, data, profile, btn.getAttribute('data-admin-mod'), onExitToPublic, onRefreshData);
+      renderAdminShell(root, data, profile, btn.getAttribute('data-admin-mod'), onExitToPublic, onRefreshData, null);
     });
   });
   document.getElementById('btnAdminBackPublic')?.addEventListener('click', onExitToPublic);
@@ -183,10 +183,10 @@ export async function renderAdminShell(root, data, profile, activeModule, onExit
   });
 
   const body = document.getElementById('adminMainBody');
-  await renderAdminModule(body, mod, data, profile, onRefreshData);
+  await renderAdminModule(body, mod, data, profile, onRefreshData, editContext, onExitToPublic);
 }
 
-async function renderAdminModule(body, mod, data, profile, onRefreshData) {
+async function renderAdminModule(body, mod, data, profile, onRefreshData, editContext, onExitToPublic) {
   const sid = SUPABASE_CONFIG.SCHOOL_ID;
 
   // 1. DASHBOARD
@@ -308,57 +308,334 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
     return;
   }
 
-  // 4. BERITA (dengan upload gambar ke public-media)
+  // 4. BERITA (Edit + Upload + Atur Posisi Gambar & Pratinjau Langsung)
   if (mod === 'berita') {
     const { data: rows } = await supabase.from('news').select('*').eq('school_id', sid).order('id', { ascending: false });
-    body.innerHTML =
-      '<form id="formNews" class="card border-0 shadow-sm p-4 mb-4"><h2 class="h6 fw-bold mb-3">Tulis Berita Baru</h2><div class="row g-3">' +
-      '<div class="col-md-8"><input name="title" required placeholder="Judul berita..." class="form-control form-control-sm"></div>' +
-      '<div class="col-md-4"><select name="status" class="form-select form-select-sm"><option value="Published">Published</option><option value="Draft">Draft</option></select></div>' +
-      '<div class="col-12"><input name="excerpt" placeholder="Ringkasan singkat..." class="form-control form-control-sm"></div>' +
-      '<div class="col-12"><textarea name="content" rows="4" required placeholder="Isi lengkap berita..." class="form-control form-control-sm"></textarea></div>' +
-      '<div class="col-md-6"><input name="thumbnail_url" placeholder="URL gambar utama (opsional)" class="form-control form-control-sm"></div>' +
-      '<div class="col-md-6"><input name="image_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
-      '<div class="col-12"><button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">Terbitkan Berita</button></div></div></form>' +
-      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover small mb-0"><thead class="table-light"><tr><th>Judul</th><th>Status</th><th>Tanggal</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
-      (rows || []).map(function (r) {
-        return '<tr><td class="fw-semibold">' + escapeHtml(r.title) + '</td><td>' + escapeHtml(r.status) + '</td><td>' + escapeHtml(formatDateId(r.published_at)) + '</td><td class="text-end"><button data-del-news="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
-      }).join('') + '</tbody></table></div></div>';
+    const list = rows || [];
+    const targetEditId = editContext && editContext.id ? String(editContext.id) : '';
+    const initialEdit = targetEditId ? list.find(function (r) { return String(r.id) === targetEditId; }) || null : null;
+    const initImg = parseImageWithPos(initialEdit ? initialEdit.thumbnail_url : '');
+    let editingId = initialEdit ? initialEdit.id : null;
+    let imgState = {
+      x: initImg.x,
+      y: initImg.y,
+      fit: initImg.fit,
+      layout: initImg.layout,
+      height: initImg.height,
+    };
+    let localPreviewUrl = '';
 
-    document.getElementById('formNews').addEventListener('submit', async function (e) {
+    const layoutOptions = [
+      { key: 'top', label: 'Atas (Banner)', icon: 'bi-layout-text-window-reverse' },
+      { key: 'left', label: 'Kiri Teks', icon: 'bi-layout-sidebar' },
+      { key: 'right', label: 'Kanan Teks', icon: 'bi-layout-sidebar-reverse' },
+      { key: 'full', label: 'Lebar Penuh', icon: 'bi-aspect-ratio' },
+      { key: 'bottom', label: 'Bawah Teks', icon: 'bi-layout-text-window' },
+    ];
+    const presets = [
+      { x: 0, y: 0, icon: 'bi-arrow-up-left', label: 'Kiri Atas' },
+      { x: 50, y: 0, icon: 'bi-arrow-up', label: 'Atas Tengah' },
+      { x: 100, y: 0, icon: 'bi-arrow-up-right', label: 'Kanan Atas' },
+      { x: 0, y: 50, icon: 'bi-arrow-left', label: 'Kiri Tengah' },
+      { x: 50, y: 50, icon: 'bi-crosshair', label: 'Tengah' },
+      { x: 100, y: 50, icon: 'bi-arrow-right', label: 'Kanan Tengah' },
+      { x: 0, y: 100, icon: 'bi-arrow-down-left', label: 'Kiri Bawah' },
+      { x: 50, y: 100, icon: 'bi-arrow-down', label: 'Bawah Tengah' },
+      { x: 100, y: 100, icon: 'bi-arrow-down-right', label: 'Kanan Bawah' },
+    ];
+
+    body.innerHTML =
+      '<form id="formNews" class="card border-0 shadow-sm p-4 mb-4">' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+      '<div><h2 class="h6 fw-bold mb-0">' + (initialEdit ? '<i class="bi bi-pencil-square text-primary me-1"></i>Edit Berita Sekolah' : '<i class="bi bi-plus-circle text-primary me-1"></i>Tulis Berita Baru') + '</h2>' +
+      (initialEdit ? '<div class="small text-muted">Sedang mengedit: <strong>' + escapeHtml(initialEdit.title) + '</strong></div>' : '<div class="small text-muted">Atur teks, unggah gambar, dan geser posisi gambar sebelum diterbitkan.</div>') +
+      '</div>' +
+      '<div class="d-flex gap-2">' +
+      (initialEdit && initialEdit.status === 'Published' ? '<a href="#berita/' + escapeHtml(initialEdit.slug || initialEdit.id) + '" id="btnViewNewsPublic" class="btn btn-outline-primary btn-sm"><i class="bi bi-eye me-1"></i>Lihat di Web</a>' : '') +
+      (initialEdit ? '<button type="button" id="btnCancelEditNews" class="btn btn-outline-secondary btn-sm">Batal Edit</button>' : '') +
+      '</div></div>' +
+
+      '<div class="row g-3">' +
+      '<div class="col-md-8"><label class="form-label small fw-semibold">Judul Berita *</label><input name="title" required value="' + escapeHtml(initialEdit ? initialEdit.title : '') + '" placeholder="Judul berita..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-4"><label class="form-label small fw-semibold">Status</label><select name="status" class="form-select form-select-sm"><option value="Published"' + (initialEdit && initialEdit.status === 'Draft' ? '' : ' selected') + '>Published (Terbit)</option><option value="Draft"' + (initialEdit && initialEdit.status === 'Draft' ? ' selected' : '') + '>Draft (Konsep)</option></select></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Ringkasan Singkat</label><input name="excerpt" value="' + escapeHtml(initialEdit ? (initialEdit.excerpt || '') : '') + '" placeholder="Ringkasan singkat yang tampil di kartu berita..." class="form-control form-control-sm"></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Isi Lengkap Berita *</label><textarea name="content" rows="5" required placeholder="Isi lengkap berita..." class="form-control form-control-sm">' + escapeHtml(initialEdit ? (initialEdit.content || '') : '') + '</textarea></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">URL Gambar Utama (opsional)</label><input name="thumbnail_url" value="' + escapeHtml(initImg.url) + '" placeholder="https://..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Atau Upload Gambar (public-media)</label><input name="image_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
+
+      // Panel Interaktif Atur Posisi Gambar
+      '<div class="col-12"><div class="img-pos-studio p-3 p-md-4 mt-1">' +
+      '<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">' +
+      '<div class="min-w-0"><div class="fw-bold small text-dark"><i class="bi bi-bounding-box-circles text-primary me-1"></i>Atur Posisi &amp; Tata Letak Gambar Berita</div>' +
+      '<div class="text-muted" style="font-size:12px">Seret atau klik pada gambar pratinjau untuk menggeser titik fokus agar bagian penting (misalnya wajah) tidak terpotong.</div></div>' +
+      '<button type="button" id="btnResetImgPos" class="btn btn-outline-secondary btn-sm py-1 text-nowrap flex-shrink-0"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset Posisi</button></div>' +
+
+      '<div class="mb-3"><label class="form-label small fw-semibold mb-2">Posisi Gambar di Halaman Berita</label><div class="d-flex flex-wrap gap-2" id="imgLayoutBtns">' +
+      layoutOptions.map(function (opt) {
+        return '<button type="button" data-img-layout="' + opt.key + '" class="img-pos-layout-btn ' + (imgState.layout === opt.key ? 'active' : '') + '"><i class="bi ' + opt.icon + ' me-1"></i>' + escapeHtml(opt.label) + '</button>';
+      }).join('') +
+      '</div></div>' +
+
+      '<div class="row g-3 align-items-start">' +
+      '<div class="col-lg-6">' +
+      '<div class="small fw-semibold mb-1 d-flex justify-content-between"><span>Kanvas Atur Fokus Gambar</span><span class="text-primary tabular-nums" id="imgPosReadout">X: ' + imgState.x + '% · Y: ' + imgState.y + '%</span></div>' +
+      '<div class="img-pos-stage" id="imgPosStage" style="height:260px">' +
+      '<img id="imgPosPreviewEl" src="" alt="Pratinjau posisi gambar" class="d-none">' +
+      '<div id="imgPosEmptyHint" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted small p-3 text-center"><i class="bi bi-image fs-2 mb-1 opacity-50"></i><span>Isi URL gambar atau upload foto di atas untuk mengatur posisinya.</span></div>' +
+      '<div id="imgPosMarker" class="img-pos-marker d-none"></div>' +
+      '</div></div>' +
+
+      '<div class="col-lg-6"><div class="row g-3">' +
+      '<div class="col-sm-6"><div class="small fw-semibold mb-2">Preset 9 Titik</div><div class="img-pos-grid" id="imgPosPresets">' +
+      presets.map(function (pt) {
+        return '<button type="button" class="img-pos-grid-btn" data-pos-x="' + pt.x + '" data-pos-y="' + pt.y + '" title="' + pt.label + '"><i class="bi ' + pt.icon + '"></i></button>';
+      }).join('') +
+      '</div></div>' +
+      '<div class="col-sm-6"><label class="form-label small fw-semibold mb-2">Mode Bingkai</label>' +
+      '<select id="imgFitSelect" class="form-select form-select-sm mb-2">' +
+      '<option value="cover"' + (imgState.fit === 'cover' ? ' selected' : '') + '>Penuhi Bingkai (Cover)</option>' +
+      '<option value="contain"' + (imgState.fit === 'contain' ? ' selected' : '') + '>Tampilkan Utuh (Contain)</option>' +
+      '</select>' +
+      '<label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Tinggi Gambar</span><span class="text-primary tabular-nums" id="imgHeightReadout">' + imgState.height + 'px</span></label>' +
+      '<input id="imgHeightRange" type="range" min="220" max="620" step="20" value="' + imgState.height + '" class="form-range">' +
+      '</div>' +
+      '<div class="col-6"><label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Horizontal (X)</span><span class="tabular-nums" id="imgXVal">' + imgState.x + '%</span></label><input id="imgPosXRange" type="range" min="0" max="100" value="' + imgState.x + '" class="form-range"></div>' +
+      '<div class="col-6"><label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Vertikal (Y)</span><span class="tabular-nums" id="imgYVal">' + imgState.y + '%</span></label><input id="imgPosYRange" type="range" min="0" max="100" value="' + imgState.y + '" class="form-range"></div>' +
+      '</div></div></div>' +
+
+      '<div class="mt-3 pt-3 border-top"><div class="small fw-semibold mb-2 text-muted"><i class="bi bi-eye me-1"></i>Pratinjau Tata Letak Sebelum Diterbitkan</div>' +
+      '<div id="newsMiniLivePreview" class="img-pos-live-preview p-3"></div></div>' +
+      '</div></div>' +
+
+      '<div class="col-12 d-flex flex-wrap gap-2 pt-1">' +
+      '<button type="submit" class="btn btn-primary btn-sm fw-semibold px-4 py-2"><i class="bi bi-check2-circle me-1"></i>' + (initialEdit ? 'Simpan Perubahan' : 'Terbitkan Berita') + '</button>' +
+      (initialEdit ? '<button type="button" id="btnCancelEditNews2" class="btn btn-outline-secondary btn-sm px-3">Batal</button>' : '') +
+      '</div></div></form>' +
+
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr><th style="width:74px">Gambar</th><th>Judul</th><th>Posisi</th><th>Status</th><th>Tanggal</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
+      (list.length ? list.map(function (r) {
+        const pi = parseImageWithPos(r.thumbnail_url);
+        const layoutLabel = (layoutOptions.find(function (o) { return o.key === pi.layout; }) || {}).label || 'Atas';
+        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' +
+          '<td>' + (pi.url ? '<img src="' + escapeHtml(pi.url) + '" alt="" class="rounded-2 border" style="width:58px;height:40px;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%">' : '<div class="rounded-2 bg-light border d-flex align-items-center justify-content-center text-muted" style="width:58px;height:40px"><i class="bi bi-image"></i></div>') + '</td>' +
+          '<td class="fw-semibold">' + escapeHtml(r.title) + '</td>' +
+          '<td class="text-muted">' + escapeHtml(layoutLabel) + (pi.url ? ' <span class="tabular-nums">(' + pi.x + '%,' + pi.y + '%)</span>' : '') + '</td>' +
+          '<td><span class="' + (r.status === 'Published' ? 'text-success fw-semibold' : 'text-secondary') + '">' + escapeHtml(r.status) + '</span></td>' +
+          '<td class="text-nowrap">' + escapeHtml(formatDateId(r.published_at)) + '</td>' +
+          '<td class="text-end text-nowrap">' +
+          '<button type="button" data-edit-news="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
+          (r.status === 'Published' ? '<a href="#berita/' + escapeHtml(r.slug || r.id) + '" data-view-news class="btn btn-outline-secondary btn-sm py-0 me-1" title="Lihat halaman terbit"><i class="bi bi-eye"></i></a>' : '') +
+          '<button type="button" data-del-news="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada berita.</td></tr>') +
+      '</tbody></table></div></div>';
+
+    const form = document.getElementById('formNews');
+    const urlInput = form.querySelector('[name="thumbnail_url"]');
+    const fileInput = form.querySelector('[name="image_file"]');
+    const titleInput = form.querySelector('[name="title"]');
+    const contentInput = form.querySelector('[name="content"]');
+    const stage = document.getElementById('imgPosStage');
+    const previewEl = document.getElementById('imgPosPreviewEl');
+    const emptyHint = document.getElementById('imgPosEmptyHint');
+    const marker = document.getElementById('imgPosMarker');
+    const xRange = document.getElementById('imgPosXRange');
+    const yRange = document.getElementById('imgPosYRange');
+    const heightRange = document.getElementById('imgHeightRange');
+    const fitSelect = document.getElementById('imgFitSelect');
+    const miniPreview = document.getElementById('newsMiniLivePreview');
+
+    function getActivePreviewSrc() {
+      if (localPreviewUrl) return localPreviewUrl;
+      return sanitizeUrl(String(urlInput.value || '').split('#imgpos=')[0].trim());
+    }
+
+    function updateImageStudioUI() {
+      const src = getActivePreviewSrc();
+      const posStr = imgState.x + '% ' + imgState.y + '%';
+      document.getElementById('imgPosReadout').textContent = 'X: ' + imgState.x + '% · Y: ' + imgState.y + '%';
+      document.getElementById('imgXVal').textContent = imgState.x + '%';
+      document.getElementById('imgYVal').textContent = imgState.y + '%';
+      document.getElementById('imgHeightReadout').textContent = imgState.height + 'px';
+      xRange.value = String(imgState.x);
+      yRange.value = String(imgState.y);
+      heightRange.value = String(imgState.height);
+      fitSelect.value = imgState.fit;
+
+      if (src) {
+        if (previewEl.getAttribute('src') !== src) previewEl.setAttribute('src', src);
+        previewEl.classList.remove('d-none');
+        emptyHint.classList.add('d-none');
+        previewEl.style.objectFit = imgState.fit;
+        previewEl.style.objectPosition = posStr;
+        marker.classList.remove('d-none');
+        marker.style.left = imgState.x + '%';
+        marker.style.top = imgState.y + '%';
+      } else {
+        previewEl.classList.add('d-none');
+        emptyHint.classList.remove('d-none');
+        marker.classList.add('d-none');
+      }
+
+      body.querySelectorAll('[data-img-layout]').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-img-layout') === imgState.layout);
+      });
+      body.querySelectorAll('[data-pos-x]').forEach(function (b) {
+        b.classList.toggle('active', Number(b.getAttribute('data-pos-x')) === imgState.x && Number(b.getAttribute('data-pos-y')) === imgState.y);
+      });
+
+      // Live mini article layout preview
+      const previewTitle = escapeHtml(titleInput.value || 'Judul Berita Sekolah Anda');
+      const previewText = escapeHtml((contentInput.value || 'Isi lengkap berita akan tampil berdampingan atau di bawah gambar sesuai tata letak yang Anda pilih di atas.').slice(0, 180));
+      const miniHeight = Math.max(100, Math.round(imgState.height * 0.34));
+      const imgBlock = src
+        ? '<img src="' + escapeHtml(src) + '" alt="" class="rounded-3 w-100 border" style="height:' + miniHeight + 'px;object-fit:' + imgState.fit + ';object-position:' + posStr + ';background:#f1f5f9">'
+        : '<div class="rounded-3 d-flex align-items-center justify-content-center text-muted border bg-light" style="height:105px;font-size:12px"><i class="bi bi-image me-1"></i>Belum ada gambar</div>';
+      const textBlock = '<div><div class="fw-bold small mb-1">' + previewTitle + '</div><div class="text-muted" style="font-size:11.5px;line-height:1.55">' + previewText + '</div></div>';
+
+      if (imgState.layout === 'left') {
+        miniPreview.innerHTML = '<div class="row g-3 align-items-start"><div class="col-5">' + imgBlock + '</div><div class="col-7">' + textBlock + '</div></div>';
+      } else if (imgState.layout === 'right') {
+        miniPreview.innerHTML = '<div class="row g-3 align-items-start"><div class="col-7">' + textBlock + '</div><div class="col-5">' + imgBlock + '</div></div>';
+      } else if (imgState.layout === 'bottom') {
+        miniPreview.innerHTML = '<div class="d-grid gap-2">' + textBlock + imgBlock + '</div>';
+      } else {
+        miniPreview.innerHTML = '<div class="d-grid gap-2">' + imgBlock + textBlock + '</div>';
+      }
+    }
+
+    // Drag / click focal point
+    let dragging = false;
+    function setFocalFromPointer(clientX, clientY) {
+      if (!getActivePreviewSrc()) return;
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      imgState.x = Math.round(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+      imgState.y = Math.round(Math.min(100, Math.max(0, ((clientY - rect.top) / rect.height) * 100)));
+      updateImageStudioUI();
+    }
+    stage.addEventListener('pointerdown', function (e) {
+      if (!getActivePreviewSrc()) return;
+      dragging = true;
+      stage.setPointerCapture?.(e.pointerId);
+      setFocalFromPointer(e.clientX, e.clientY);
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (dragging) setFocalFromPointer(e.clientX, e.clientY);
+    });
+    stage.addEventListener('pointerup', function () { dragging = false; });
+    stage.addEventListener('pointercancel', function () { dragging = false; });
+
+    body.querySelectorAll('[data-img-layout]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        imgState.layout = btn.getAttribute('data-img-layout');
+        updateImageStudioUI();
+      });
+    });
+    body.querySelectorAll('[data-pos-x]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        imgState.x = Number(btn.getAttribute('data-pos-x'));
+        imgState.y = Number(btn.getAttribute('data-pos-y'));
+        updateImageStudioUI();
+      });
+    });
+    xRange.addEventListener('input', function () { imgState.x = Number(xRange.value); updateImageStudioUI(); });
+    yRange.addEventListener('input', function () { imgState.y = Number(yRange.value); updateImageStudioUI(); });
+    heightRange.addEventListener('input', function () { imgState.height = Number(heightRange.value); updateImageStudioUI(); });
+    fitSelect.addEventListener('change', function () { imgState.fit = fitSelect.value; updateImageStudioUI(); });
+    urlInput.addEventListener('input', function () {
+      const parsed = parseImageWithPos(urlInput.value);
+      if (urlInput.value.indexOf('#imgpos=') !== -1) {
+        imgState = { x: parsed.x, y: parsed.y, fit: parsed.fit, layout: parsed.layout, height: parsed.height };
+      }
+      updateImageStudioUI();
+    });
+    titleInput.addEventListener('input', updateImageStudioUI);
+    contentInput.addEventListener('input', updateImageStudioUI);
+    fileInput.addEventListener('change', function () {
+      if (localPreviewUrl) { URL.revokeObjectURL(localPreviewUrl); localPreviewUrl = ''; }
+      const f = fileInput.files && fileInput.files[0];
+      if (f) localPreviewUrl = URL.createObjectURL(f);
+      updateImageStudioUI();
+    });
+    document.getElementById('btnResetImgPos')?.addEventListener('click', function () {
+      imgState = { x: 50, y: 50, fit: 'cover', layout: 'top', height: 400 };
+      updateImageStudioUI();
+    });
+    updateImageStudioUI();
+
+    const cancelEditHandler = function () {
+      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+      renderAdminModule(body, 'berita', data, profile, onRefreshData, null, onExitToPublic);
+    };
+    document.getElementById('btnCancelEditNews')?.addEventListener('click', cancelEditHandler);
+    document.getElementById('btnCancelEditNews2')?.addEventListener('click', cancelEditHandler);
+    document.getElementById('btnViewNewsPublic')?.addEventListener('click', function () {
+      if (onExitToPublic) onExitToPublic();
+    });
+    body.querySelectorAll('[data-view-news]').forEach(function (a) {
+      a.addEventListener('click', function () {
+        if (onExitToPublic) onExitToPublic();
+      });
+    });
+
+    form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      const fd = new FormData(e.target);
-      let thumb = String(fd.get('thumbnail_url') || '');
+      const fd = new FormData(form);
+      let baseThumb = String(fd.get('thumbnail_url') || '').split('#imgpos=')[0].trim();
       const imgFile = fd.get('image_file');
       if (imgFile && imgFile.size > 0) {
         try {
           const up = await uploadPublicMedia(imgFile, 'news');
-          thumb = up.publicUrl;
+          baseThumb = up.publicUrl;
         } catch (err) {
           showToast('Upload gambar gagal: ' + err.message, 'warning');
         }
       }
-      const { error } = await supabase.from('news').insert({
+      const finalThumb = baseThumb ? buildImageWithPos(baseThumb, imgState) : null;
+      const payload = {
         school_id: sid,
         title: fd.get('title'),
-        slug: slugify(fd.get('title')) + '-' + String(Date.now()).slice(-4),
         excerpt: fd.get('excerpt'),
         content: fd.get('content'),
-        thumbnail_url: thumb || null,
+        thumbnail_url: finalThumb,
         status: fd.get('status'),
-        published_at: new Date().toISOString(),
-      });
-      if (error) return showToast('Gagal menambah berita: ' + error.message, 'danger');
-      showToast('Berita berhasil disimpan!', 'success');
-      await onRefreshData();
-      renderAdminModule(body, 'berita', data, profile, onRefreshData);
+      };
+      let error = null;
+      if (editingId) {
+        const res = await supabase.from('news').update(payload).eq('id', editingId);
+        error = res.error;
+      } else {
+        payload.slug = slugify(fd.get('title')) + '-' + String(Date.now()).slice(-4);
+        payload.published_at = new Date().toISOString();
+        const res = await supabase.from('news').insert(payload);
+        error = res.error;
+      }
+      if (error) return showToast('Gagal menyimpan berita: ' + error.message, 'danger');
+      if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+      await logAudit(profile, editingId ? 'UPDATE' : 'CREATE', 'Berita Sekolah', (editingId ? 'Mengedit ' : 'Menulis ') + payload.title);
+      showToast(editingId ? 'Perubahan berita & posisi gambar berhasil disimpan!' : 'Berita berhasil diterbitkan!', 'success');
+      const fresh = await onRefreshData();
+      if (fresh) Object.assign(data, fresh);
+      renderAdminModule(body, 'berita', data, profile, onRefreshData, null, onExitToPublic);
     });
+
+    body.querySelectorAll('[data-edit-news]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
+        renderAdminModule(body, 'berita', data, profile, onRefreshData, { id: btn.getAttribute('data-edit-news') }, onExitToPublic);
+        body.scrollTo?.({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
     body.querySelectorAll('[data-del-news]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
-        await supabase.from('news').delete().eq('id', btn.getAttribute('data-del-news'));
+        const { error } = await supabase.from('news').delete().eq('id', btn.getAttribute('data-del-news'));
+        if (error) return showToast('Gagal menghapus: ' + error.message, 'danger');
         showToast('Berita dihapus.', 'success');
-        await onRefreshData();
-        renderAdminModule(body, 'berita', data, profile, onRefreshData);
+        const fresh = await onRefreshData();
+        if (fresh) Object.assign(data, fresh);
+        renderAdminModule(body, 'berita', data, profile, onRefreshData, null, onExitToPublic);
       });
     });
     return;
@@ -418,26 +695,58 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
     return;
   }
 
-  // 9. GENERIC CRUD UNTUK MODUL LAINNYA
+  // 9. GENERIC CRUD UNTUK MODUL LAINNYA (Tambah + Edit + Hapus)
   const cfg = CRUD_CONFIG[mod];
   if (cfg) {
     let q = supabase.from(cfg.table).select('*').eq('school_id', sid).order('id', { ascending: false });
     if (cfg.defaults && cfg.defaults.media_type) q = q.eq('media_type', cfg.defaults.media_type);
     const { data: rows, error: loadErr } = await q;
+    const list = rows || [];
+    const targetEditId = editContext && editContext.id ? String(editContext.id) : '';
+    const initialEdit = targetEditId ? list.find(function (r) { return String(r.id) === targetEditId; }) || null : null;
+    const editingId = initialEdit ? initialEdit.id : null;
+
+    function fieldVal(f) {
+      if (!initialEdit) return f.value || '';
+      const raw = initialEdit[f.name];
+      if (raw === null || raw === undefined) return '';
+      if (f.type === 'date') return String(raw).slice(0, 10);
+      return String(raw);
+    }
+
     body.innerHTML =
       (loadErr ? '<div class="alert alert-warning small">Catatan akses: ' + escapeHtml(loadErr.message) + '. Pastikan Anda sudah menjalankan <code>supabase/upgrade_policies_and_seed.sql</code> di Supabase SQL Editor.</div>' : '') +
-      '<form id="formCrud" class="card border-0 shadow-sm p-4 mb-4"><h2 class="h6 fw-bold mb-3">Tambah ' + escapeHtml(cfg.title) + '</h2><div class="row g-3">' +
+      '<form id="formCrud" class="card border-0 shadow-sm p-4 mb-4">' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+      '<h2 class="h6 fw-bold mb-0">' + (initialEdit ? '<i class="bi bi-pencil-square text-primary me-1"></i>Edit ' : '<i class="bi bi-plus-circle text-primary me-1"></i>Tambah ') + escapeHtml(cfg.title) + '</h2>' +
+      (initialEdit ? '<button type="button" id="btnCancelCrudEdit" class="btn btn-outline-secondary btn-sm">Batal Edit</button>' : '') +
+      '</div><div class="row g-3">' +
       cfg.fields.map(function (f) {
+        const val = fieldVal(f);
         return '<div class="' + (f.type === 'textarea' ? 'col-12' : 'col-md-6') + '"><label class="form-label small fw-semibold">' + escapeHtml(f.label) + '</label>' +
-          (f.type === 'textarea' ? '<textarea name="' + f.name + '" rows="3"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm"></textarea>' : '<input name="' + f.name + '" type="' + (f.type || 'text') + '" value="' + escapeHtml(f.value || '') + '"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm">') + '</div>';
+          (f.type === 'textarea'
+            ? '<textarea name="' + f.name + '" rows="3"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm">' + escapeHtml(val) + '</textarea>'
+            : '<input name="' + f.name + '" type="' + (f.type || 'text') + '" value="' + escapeHtml(val) + '"' + (f.required ? ' required' : '') + ' class="form-control form-control-sm">') + '</div>';
       }).join('') +
       (cfg.hasImageUpload ? '<div class="col-12"><label class="form-label small fw-semibold">Atau Upload File Gambar ke Bucket public-media</label><input name="upload_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' : '') +
-      '<div class="col-12"><button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">Simpan Data</button></div></div></form>' +
-      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover small mb-0"><thead class="table-light"><tr>' +
+      '<div class="col-12 d-flex gap-2">' +
+      '<button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">' + (initialEdit ? 'Simpan Perubahan' : 'Simpan Data') + '</button>' +
+      (initialEdit ? '<button type="button" id="btnCancelCrudEdit2" class="btn btn-outline-secondary btn-sm">Batal</button>' : '') +
+      '</div></div></form>' +
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr>' +
       cfg.cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '<th class="text-end">Aksi</th></tr></thead><tbody>' +
-      ((rows && rows.length) ? rows.map(function (r) {
-        return '<tr>' + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') + '<td class="text-end"><button data-del-id="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
+      (list.length ? list.map(function (r) {
+        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
+          '<td class="text-end text-nowrap">' +
+          '<button type="button" data-edit-id="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
+          '<button type="button" data-del-id="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
       }).join('') : '<tr><td colspan="' + (cfg.cols.length + 1) + '" class="text-center text-muted py-4">Belum ada data.</td></tr>') + '</tbody></table></div></div>';
+
+    const cancelCrud = function () {
+      renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
+    };
+    document.getElementById('btnCancelCrudEdit')?.addEventListener('click', cancelCrud);
+    document.getElementById('btnCancelCrudEdit2')?.addEventListener('click', cancelCrud);
 
     document.getElementById('formCrud').addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -458,19 +767,33 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData) {
           }
         }
       }
-      const { error } = await supabase.from(cfg.table).insert(payload);
-      if (error) return showToast('Gagal menyimpan: ' + error.message, 'danger');
-      showToast('Data berhasil ditambahkan!', 'success');
-      await onRefreshData();
-      renderAdminModule(body, mod, data, profile, onRefreshData);
+      const res = editingId
+        ? await supabase.from(cfg.table).update(payload).eq('id', editingId)
+        : await supabase.from(cfg.table).insert(payload);
+      if (res.error) return showToast('Gagal menyimpan: ' + res.error.message, 'danger');
+      await logAudit(profile, editingId ? 'UPDATE' : 'CREATE', cfg.title, (editingId ? 'Mengedit ID #' + editingId : 'Menambah data baru'));
+      showToast(editingId ? 'Perubahan berhasil disimpan!' : 'Data berhasil ditambahkan!', 'success');
+      const fresh = await onRefreshData();
+      if (fresh) Object.assign(data, fresh);
+      renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
     });
+
+    body.querySelectorAll('[data-edit-id]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        renderAdminModule(body, mod, data, profile, onRefreshData, { id: btn.getAttribute('data-edit-id') }, onExitToPublic);
+        body.scrollTo?.({ top: 0, behavior: 'smooth' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
     body.querySelectorAll('[data-del-id]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
         const { error } = await supabase.from(cfg.table).delete().eq('id', btn.getAttribute('data-del-id'));
         if (error) return showToast('Gagal menghapus: ' + error.message, 'danger');
         showToast('Data berhasil dihapus.', 'success');
-        await onRefreshData();
-        renderAdminModule(body, mod, data, profile, onRefreshData);
+        const fresh = await onRefreshData();
+        if (fresh) Object.assign(data, fresh);
+        renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
       });
     });
   }

@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient.js';
 import { SUPABASE_CONFIG } from './config.js';
-import { escapeHtml, sanitizeUrl, formatDateId, extractYoutubeId, DEFAULT_MENUS, showToast } from './uiHelpers.js';
+import { escapeHtml, sanitizeUrl, formatDateId, extractYoutubeId, DEFAULT_MENUS, showToast, parseImageWithPos } from './uiHelpers.js';
 import { submitPpdbApplication } from './ppdb.js';
 
 async function safeSelect(table, builder) {
@@ -104,14 +104,15 @@ function waveSvg(fillColor, extraClass) {
     '<path fill="' + fillColor + '" d="M0,38 C220,76 460,4 720,38 C980,72 1220,10 1440,36 L1440,72 L0,72 Z"/></svg></div>';
 }
 
-function pageHeading(kicker, title, subtitle) {
+function pageHeading(kicker, title, subtitle, editActionHtml) {
   return '<section class="page-hero-banner pt-4 pt-lg-5">' +
     '<div class="hero-mesh-pattern" aria-hidden="true"></div>' +
     '<div class="container position-relative" style="z-index:2">' +
-    '<div class="page-breadcrumb mb-2"><a href="#beranda"><i class="bi bi-house-door-fill me-1"></i>Beranda</a> <span class="mx-1 opacity-75">/</span> <span>' + escapeHtml(kicker) + '</span></div>' +
+    '<div class="d-flex flex-column flex-md-row justify-content-between align-items-start gap-3">' +
+    '<div class="min-w-0 flex-grow-1"><div class="page-breadcrumb mb-2"><a href="#beranda"><i class="bi bi-house-door-fill me-1"></i>Beranda</a> <span class="mx-1 opacity-75">/</span> <span>' + escapeHtml(kicker) + '</span></div>' +
     '<h1 class="h2 fw-bold mb-2 text-white">' + escapeHtml(title) + '</h1>' +
     (subtitle ? '<p class="text-white mb-0" style="opacity:.9;max-width:680px">' + escapeHtml(subtitle) + '</p>' : '') +
-    '</div>' +
+    '</div>' + (editActionHtml ? '<div class="flex-shrink-0 pt-md-2 text-nowrap">' + editActionHtml + '</div>' : '') + '</div></div>' +
     waveSvg('#f4f7fb', 'wave-hero') +
     '</section>';
 }
@@ -122,11 +123,22 @@ function emptyBox(text) {
     escapeHtml(text) + '</div>';
 }
 
-export function renderPublicPage(page, data, param) {
+export function renderPublicPage(page, data, param, editCtx) {
   const s = data.school;
   const p = data.profile || {};
   const totalStudents = data.classes.reduce(function (sum, c) { return sum + (Number(c.student_count) || 0); }, 0);
   const totalGuruTendik = data.teachers.length + data.staff.length;
+  const canEdit = function (mod) {
+    return Boolean(editCtx && editCtx.canEdit && (!editCtx.canEditModule || editCtx.canEditModule(mod)));
+  };
+  const bannerEditBtn = function (mod, label, recordId) {
+    if (!canEdit(mod)) return '';
+    return '<button type="button" data-quick-edit="' + escapeHtml(mod) + '"' + (recordId ? ' data-edit-id="' + escapeHtml(recordId) + '"' : '') + ' class="btn quick-edit-banner-btn rounded-pill px-3 py-2"><i class="bi bi-pencil-square me-1"></i>' + escapeHtml(label || 'Edit Halaman') + '</button>';
+  };
+  const itemEditChip = function (mod, recordId, label) {
+    if (!canEdit(mod)) return '';
+    return '<button type="button" data-quick-edit="' + escapeHtml(mod) + '" data-edit-id="' + escapeHtml(recordId) + '" class="quick-edit-chip"><i class="bi bi-pencil"></i>' + escapeHtml(label || 'Edit') + '</button>';
+  };
 
   // BERANDA
   if (!page || page === 'beranda') {
@@ -146,16 +158,16 @@ export function renderPublicPage(page, data, param) {
     let newsCards = '';
     if (latestNews.length === 1) {
       const n = latestNews[0];
-      const thumb = sanitizeUrl(n.thumbnail_url);
+      const pi = parseImageWithPos(n.thumbnail_url);
       newsCards = '<div class="col-12 reveal">' +
         '<article class="portal-card portal-card-hover overflow-hidden"><div class="row g-0 align-items-stretch">' +
         '<div class="col-md-5 img-zoom-wrap">' +
-        (thumb
-          ? '<img src="' + escapeHtml(thumb) + '" class="w-100 h-100" style="min-height:240px;object-fit:cover" alt="' + escapeHtml(n.title) + '">'
+        (pi.url
+          ? '<img src="' + escapeHtml(pi.url) + '" class="w-100 h-100" style="min-height:240px;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%" alt="' + escapeHtml(n.title) + '">'
           : '<div class="d-flex align-items-center justify-content-center text-white h-100" style="min-height:230px;background:linear-gradient(135deg,var(--indigo),var(--primary),var(--secondary))"><i class="bi bi-newspaper display-3 opacity-75"></i></div>') +
         '</div>' +
         '<div class="col-md-7 p-4 p-lg-5 d-flex flex-column justify-content-center">' +
-        '<div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + ' · Warta Terbaru</div>' +
+        '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small text-muted"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + ' · Warta Terbaru</div>' + itemEditChip('berita', n.id, 'Edit Berita') + '</div>' +
         '<h3 class="h4 fw-bold mb-3">' + escapeHtml(n.title) + '</h3>' +
         '<p class="text-muted lh-lg mb-4">' + escapeHtml((n.excerpt || n.content || '').slice(0, 220)) + '</p>' +
         '<div><a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="btn btn-brand btn-sm rounded-pill px-4 py-2 fw-semibold">Baca selengkapnya <i class="bi bi-arrow-right ms-1"></i></a></div>' +
@@ -163,17 +175,17 @@ export function renderPublicPage(page, data, param) {
     } else {
       const colClass = latestNews.length === 2 ? 'col-md-6' : (latestNews.length === 3 ? 'col-md-6 col-lg-4' : 'col-md-6 col-lg-3');
       newsCards = latestNews.map(function (n, idx) {
-        const thumb = sanitizeUrl(n.thumbnail_url);
+        const pi = parseImageWithPos(n.thumbnail_url);
         const delayClass = 'reveal-delay-' + ((idx % 4) + 1);
         return '<div class="' + colClass + ' reveal ' + delayClass + '">' +
           '<article class="portal-card portal-card-hover h-100 overflow-hidden d-flex flex-column">' +
           '<div class="img-zoom-wrap">' +
-          (thumb
-            ? '<img src="' + escapeHtml(thumb) + '" class="w-100" style="height:178px;object-fit:cover" alt="' + escapeHtml(n.title) + '">'
+          (pi.url
+            ? '<img src="' + escapeHtml(pi.url) + '" class="w-100" style="height:178px;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%" alt="' + escapeHtml(n.title) + '">'
             : '<div class="d-flex align-items-center justify-content-center text-white" style="height:156px;background:linear-gradient(135deg,var(--indigo),var(--primary),var(--secondary))"><i class="bi bi-newspaper fs-1 opacity-75"></i></div>') +
           '</div>' +
           '<div class="p-3 p-lg-4 d-flex flex-column flex-grow-1">' +
-          '<div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
+          '<div class="d-flex justify-content-between align-items-center gap-2 mb-2"><div class="small text-muted"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' + itemEditChip('berita', n.id, 'Edit') + '</div>' +
           '<h3 class="h6 fw-bold mb-2 lh-base">' + escapeHtml(n.title) + '</h3>' +
           '<p class="small text-muted flex-grow-1 mb-3">' + escapeHtml((n.excerpt || n.content || '').slice(0, 105)) + '...</p>' +
           '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-bold text-decoration-none d-inline-flex align-items-center gap-1" style="color:var(--primary)">Baca selengkapnya <i class="bi bi-arrow-right"></i></a>' +
@@ -183,7 +195,7 @@ export function renderPublicPage(page, data, param) {
 
     const annItems = data.announcements.slice(0, 4).map(function (a) {
       return '<div class="py-3 border-bottom">' +
-        '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' +
+        '<div class="d-flex justify-content-between align-items-center gap-2"><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' + itemEditChip('pengumuman', a.id) + '</div>' +
         '<div class="fw-bold mt-1 text-dark">' + escapeHtml(a.title) + '</div>' +
         '<p class="small text-muted mb-0 mt-1">' + escapeHtml((a.content || '').slice(0, 145)) + '</p></div>';
     }).join('');
@@ -193,7 +205,7 @@ export function renderPublicPage(page, data, param) {
         '<div class="agenda-date-tile text-center px-2 py-2 flex-shrink-0">' +
         '<div class="fw-bold fs-5 lh-1 tabular-nums">' + escapeHtml(String(ag.start_date || '').slice(8, 10) || '--') + '</div>' +
         '<div class="text-uppercase fw-semibold mt-1" style="font-size:10px;color:var(--secondary)">' + escapeHtml(String(ag.start_date || '').slice(0, 7)) + '</div></div>' +
-        '<div class="min-w-0"><div class="fw-bold small text-dark">' + escapeHtml(ag.title) + '</div>' +
+        '<div class="min-w-0 flex-grow-1"><div class="d-flex justify-content-between align-items-start gap-2"><div class="fw-bold small text-dark">' + escapeHtml(ag.title) + '</div>' + itemEditChip('agenda', ag.id) + '</div>' +
         '<div class="text-muted mt-1" style="font-size:12px"><i class="bi bi-geo-alt-fill me-1" style="color:var(--cta-hover)"></i>' + escapeHtml(ag.location || 'Kampus Sekolah') + '</div></div></div>';
     }).join('');
 
@@ -203,7 +215,7 @@ export function renderPublicPage(page, data, param) {
         '<div class="portal-card portal-card-hover h-100 p-4 d-flex flex-column">' +
         '<div class="d-flex justify-content-between align-items-start mb-3">' +
         '<span class="ach-trophy-icon"><i class="bi bi-trophy-fill"></i></span>' +
-        '<span class="small fw-semibold text-muted tabular-nums">' + escapeHtml(ac.year) + '</span></div>' +
+        '<div class="d-flex align-items-center gap-2"><span class="small fw-semibold text-muted tabular-nums">' + escapeHtml(ac.year) + '</span>' + itemEditChip('prestasi', ac.id) + '</div></div>' +
         '<div class="small fw-semibold mb-1" style="color:var(--secondary)">' + escapeHtml(ac.level || 'Nasional') + '</div>' +
         '<div class="fw-bold mb-1">' + escapeHtml(ac.title) + '</div>' +
         '<div class="text-muted small mb-3 flex-grow-1">' + escapeHtml(ac.student_or_team) + '</div>' +
@@ -221,8 +233,8 @@ export function renderPublicPage(page, data, param) {
           ? '<img src="' + escapeHtml(img) + '" class="w-100" style="height:175px;object-fit:cover;cursor:pointer" data-lightbox="' + escapeHtml(img) + '" data-title="' + escapeHtml(g.title) + '" alt="' + escapeHtml(g.title) + '">'
           : '<div class="d-flex align-items-center justify-content-center bg-light text-secondary" style="height:175px"><i class="bi bi-image fs-2"></i></div>') +
         '</div>' +
-        '<div class="p-3"><div class="small fw-bold text-truncate">' + escapeHtml(g.title) + '</div>' +
-        '<div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div></div></div>';
+        '<div class="p-3 d-flex justify-content-between align-items-center gap-2"><div class="min-w-0"><div class="small fw-bold text-truncate">' + escapeHtml(g.title) + '</div>' +
+        '<div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div>' + itemEditChip('galeri-foto', g.id) + '</div></div></div>';
     }).join('');
 
     const mapSrc = extractMapEmbedUrl(s.map_embed_url);
@@ -241,6 +253,7 @@ export function renderPublicPage(page, data, param) {
       '<div class="d-flex flex-wrap gap-3 hero-anim hero-anim-4">' +
       '<a href="#' + escapeHtml(hero.cta_target || 'ppdb') + '" class="btn btn-cta-warm rounded-pill px-4 py-2"><i class="bi bi-rocket-takeoff-fill me-2"></i>' + escapeHtml(hero.cta_label || 'Daftar PPDB Online') + '</a>' +
       '<a href="#profil" class="btn btn-glass-light rounded-pill px-4 py-2 fw-semibold">Profil Sekolah <i class="bi bi-arrow-right ms-1"></i></a>' +
+      (canEdit('identitas') ? '<button type="button" data-quick-edit="identitas" class="btn btn-glass-light rounded-pill px-3 py-2 fw-semibold"><i class="bi bi-pencil-square me-1"></i>Edit Beranda</button>' : '') +
       '</div></div>' +
       '<div class="col-lg-4 d-none d-lg-block hero-anim hero-anim-5">' +
       '<div class="hero-glass-card p-4 text-white">' +
@@ -278,7 +291,9 @@ export function renderPublicPage(page, data, param) {
       '<div class="d-flex flex-wrap gap-2">' +
       '<a href="#profil" class="btn btn-brand btn-sm rounded-pill px-4 py-2 fw-semibold">Profil Lengkap</a>' +
       '<a href="#visi-misi" class="btn btn-outline-primary btn-sm rounded-pill px-4 py-2 fw-semibold">Visi &amp; Misi</a>' +
-      '<a href="#kepsek" class="btn btn-outline-secondary btn-sm rounded-pill px-4 py-2 fw-semibold">Profil Kepsek</a></div>' +
+      '<a href="#kepsek" class="btn btn-outline-secondary btn-sm rounded-pill px-4 py-2 fw-semibold">Profil Kepsek</a>' +
+      (canEdit('identitas') ? '<button type="button" data-quick-edit="identitas" class="btn btn-outline-warning text-dark btn-sm rounded-pill px-3 py-2 fw-semibold"><i class="bi bi-pencil-square me-1"></i>Edit Sambutan</button>' : '') +
+      '</div>' +
       '</div></div></div></div></section>' +
 
       waveSvg('#eef4ff') +
@@ -337,7 +352,7 @@ export function renderPublicPage(page, data, param) {
     return pageHeading('Profil Institusi', {
       profil: 'Profil Sekolah', sejarah: 'Sejarah Sekolah', 'visi-misi': 'Visi dan Misi',
       struktur: 'Struktur Organisasi', kepsek: 'Profil Kepala Sekolah', akademik: 'Program Akademik',
-    }[page], s.name + ' · Jenjang ' + s.level + ' · NPSN ' + s.npsn) +
+    }[page], s.name + ' · Jenjang ' + s.level + ' · NPSN ' + s.npsn, bannerEditBtn('profil', 'Edit Halaman')) +
     '<div class="container py-5"><div class="row g-4"><div class="col-lg-8 reveal">' +
     '<div class="portal-card p-4 p-lg-5">' +
     (page === 'sejarah' ? '<h2 class="h4 fw-bold mb-3">Perjalanan &amp; Sejarah</h2><p class="text-muted lh-lg mb-0">' + escapeHtml(p.history || 'Perbarui sejarah sekolah melalui Dashboard Admin → Profil Sekolah.') + '</p>' : '') +
@@ -367,26 +382,46 @@ export function renderPublicPage(page, data, param) {
     '</div></div></div></div>';
   }
 
-  // BERITA & DETAIL
+  // BERITA & DETAIL (mendukung posisi & tata letak gambar)
   if (page === 'berita') {
     if (param) {
       const article = data.news.find(function (n) { return String(n.slug) === param || String(n.id) === param; });
-      if (!article) return pageHeading('Berita', 'Artikel tidak ditemukan', '') + '<div class="container py-5"><a href="#berita" class="btn btn-brand btn-sm rounded-pill px-4">Kembali ke Daftar Berita</a></div>';
-      const thumb = sanitizeUrl(article.thumbnail_url);
-      return pageHeading('Berita Sekolah', article.title, formatDateId(article.published_at)) +
-        '<div class="container py-5"><div class="col-lg-9 mx-auto portal-card p-4 p-lg-5 reveal">' +
-        (thumb ? '<img src="' + escapeHtml(thumb) + '" class="img-fluid rounded-4 mb-4 w-100" style="max-height:440px;object-fit:cover" alt="' + escapeHtml(article.title) + '">' : '') +
-        '<div class="lh-lg text-dark" style="white-space:pre-line">' + escapeHtml(article.content) + '</div>' +
-        '<div class="mt-4 pt-3 border-top"><a href="#berita" class="btn btn-outline-primary btn-sm rounded-pill px-4"><i class="bi bi-arrow-left me-1"></i>Kembali ke Berita</a></div></div></div>';
+      if (!article) return pageHeading('Berita', 'Artikel tidak ditemukan', '', bannerEditBtn('berita', 'Kelola Berita')) + '<div class="container py-5"><a href="#berita" class="btn btn-brand btn-sm rounded-pill px-4">Kembali ke Daftar Berita</a></div>';
+      const pi = parseImageWithPos(article.thumbnail_url);
+      const imgStyle = 'height:' + pi.height + 'px;max-height:72vh;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%;background:#f1f5f9';
+      const imgEl = pi.url
+        ? '<img src="' + escapeHtml(pi.url) + '" class="img-fluid rounded-4 w-100 shadow-sm" style="' + imgStyle + '" alt="' + escapeHtml(article.title) + '">'
+        : '';
+      const contentEl = '<div class="lh-lg text-dark" style="white-space:pre-line">' + escapeHtml(article.content) + '</div>';
+      let articleBody = '';
+      if (!imgEl) {
+        articleBody = contentEl;
+      } else if (pi.layout === 'left') {
+        articleBody = '<div class="row g-4 align-items-start"><div class="col-md-5">' + imgEl + '</div><div class="col-md-7">' + contentEl + '</div></div>';
+      } else if (pi.layout === 'right') {
+        articleBody = '<div class="row g-4 align-items-start"><div class="col-md-7 order-2 order-md-1">' + contentEl + '</div><div class="col-md-5 order-1 order-md-2">' + imgEl + '</div></div>';
+      } else if (pi.layout === 'bottom') {
+        articleBody = contentEl + '<div class="mt-4">' + imgEl + '</div>';
+      } else {
+        articleBody = '<div class="mb-4">' + imgEl + '</div>' + contentEl;
+      }
+      const containerCls = pi.layout === 'full' ? 'col-12' : 'col-lg-10 mx-auto';
+      return pageHeading('Berita Sekolah', article.title, formatDateId(article.published_at), bannerEditBtn('berita', 'Edit & Atur Gambar', article.id)) +
+        '<div class="container py-5"><div class="' + containerCls + ' portal-card p-4 p-lg-5 reveal">' +
+        articleBody +
+        '<div class="mt-4 pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">' +
+        '<a href="#berita" class="btn btn-outline-primary btn-sm rounded-pill px-4"><i class="bi bi-arrow-left me-1"></i>Kembali ke Berita</a>' +
+        itemEditChip('berita', article.id, 'Edit Berita & Posisi Gambar') +
+        '</div></div></div>';
     }
-    return pageHeading('Warta Sekolah', 'Berita & Artikel', 'Informasi kegiatan dan capaian terbaru ' + s.name) +
+    return pageHeading('Warta Sekolah', 'Berita & Artikel', 'Informasi kegiatan dan capaian terbaru ' + s.name, bannerEditBtn('berita', 'Tulis / Edit Berita')) +
       '<div class="container py-5"><div class="row g-4">' +
       (data.news.length ? data.news.map(function (n, idx) {
-        const thumb = sanitizeUrl(n.thumbnail_url);
+        const pi = parseImageWithPos(n.thumbnail_url);
         return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '">' +
           '<article class="portal-card portal-card-hover h-100 overflow-hidden d-flex flex-column">' +
-          (thumb ? '<div class="img-zoom-wrap"><img src="' + escapeHtml(thumb) + '" class="w-100" style="height:190px;object-fit:cover" alt="' + escapeHtml(n.title) + '"></div>' : '') +
-          '<div class="p-4 d-flex flex-column flex-grow-1"><div class="small text-muted mb-2"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' +
+          (pi.url ? '<div class="img-zoom-wrap"><img src="' + escapeHtml(pi.url) + '" class="w-100" style="height:190px;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%" alt="' + escapeHtml(n.title) + '"></div>' : '') +
+          '<div class="p-4 d-flex flex-column flex-grow-1"><div class="d-flex justify-content-between align-items-center gap-2 mb-2"><div class="small text-muted"><i class="bi bi-calendar3 me-1" style="color:var(--secondary)"></i>' + escapeHtml(formatDateId(n.published_at)) + '</div>' + itemEditChip('berita', n.id, 'Edit') + '</div>' +
           '<h3 class="h6 fw-bold mb-2">' + escapeHtml(n.title) + '</h3>' +
           '<p class="small text-muted flex-grow-1">' + escapeHtml((n.excerpt || n.content || '').slice(0, 125)) + '</p>' +
           '<a href="#berita/' + escapeHtml(n.slug || n.id) + '" class="small fw-bold text-decoration-none" style="color:var(--primary)">Baca Selengkapnya <i class="bi bi-arrow-right ms-1"></i></a></div></article></div>';
@@ -396,25 +431,25 @@ export function renderPublicPage(page, data, param) {
 
   // PENGUMUMAN
   if (page === 'pengumuman') {
-    return pageHeading('Informasi Resmi', 'Pengumuman Sekolah', 'Edaran dan pemberitahuan penting untuk siswa, orang tua, dan guru.') +
+    return pageHeading('Informasi Resmi', 'Pengumuman Sekolah', 'Edaran dan pemberitahuan penting untuk siswa, orang tua, dan guru.', bannerEditBtn('pengumuman', 'Kelola Pengumuman')) +
       '<div class="container py-5"><div class="d-grid gap-3">' +
       (data.announcements.length ? data.announcements.map(function (a, idx) {
         return '<div class="portal-card portal-card-hover p-4 reveal reveal-delay-' + ((idx % 3) + 1) + '">' +
-          '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' +
+          '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.category || 'Umum') + ' · <span class="text-muted fw-normal">' + escapeHtml(formatDateId(a.published_at)) + '</span></div>' + itemEditChip('pengumuman', a.id) + '</div>' +
           '<h2 class="h5 fw-bold mt-1 mb-2">' + escapeHtml(a.title) + '</h2><p class="text-muted mb-0 lh-lg">' + escapeHtml(a.content) + '</p></div>';
       }).join('') : emptyBox('Belum ada pengumuman.')) + '</div></div>';
   }
 
   // AGENDA
   if (page === 'agenda' || page === 'kalender') {
-    return pageHeading('Kalender Pendidikan', 'Agenda Kegiatan', 'Jadwal kegiatan akademik dan kesiswaan ' + s.name) +
+    return pageHeading('Kalender Pendidikan', 'Agenda Kegiatan', 'Jadwal kegiatan akademik dan kesiswaan ' + s.name, bannerEditBtn('agenda', 'Kelola Agenda')) +
       '<div class="container py-5"><div class="row g-4">' +
       (data.agendas.length ? data.agendas.map(function (a, idx) {
         return '<div class="col-md-6 reveal reveal-delay-' + ((idx % 2) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100 d-flex gap-3 align-items-start">' +
           '<div class="agenda-date-tile text-center px-3 py-2 flex-shrink-0">' +
           '<div class="fw-bold fs-4 lh-1 tabular-nums">' + escapeHtml(String(a.start_date || '').slice(8, 10) || '--') + '</div>' +
           '<div class="fw-semibold mt-1" style="font-size:10px;color:var(--secondary)">' + escapeHtml(String(a.start_date || '').slice(0, 7)) + '</div></div>' +
-          '<div><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.agenda_type || 'Kegiatan') + '</div>' +
+          '<div class="flex-grow-1"><div class="d-flex justify-content-between align-items-center gap-2"><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.agenda_type || 'Kegiatan') + '</div>' + itemEditChip('agenda', a.id) + '</div>' +
           '<h3 class="h6 fw-bold mt-1 mb-2">' + escapeHtml(a.title) + '</h3>' +
           '<div class="small text-muted mb-1"><i class="bi bi-calendar3 me-1"></i>' + escapeHtml(formatDateId(a.start_date)) + ' s.d. ' + escapeHtml(formatDateId(a.end_date)) + '</div>' +
           '<div class="small text-muted"><i class="bi bi-geo-alt-fill me-1" style="color:var(--cta-hover)"></i>' + escapeHtml(a.location || '-') + '</div>' +
@@ -424,7 +459,7 @@ export function renderPublicPage(page, data, param) {
 
   // GURU & TENDIK
   if (page === 'guru-tendik') {
-    return pageHeading('Sumber Daya Pendidik', 'Guru & Tenaga Kependidikan', 'Direktori pendidik dan tenaga kependidikan ' + s.name) +
+    return pageHeading('Sumber Daya Pendidik', 'Guru & Tenaga Kependidikan', 'Direktori pendidik dan tenaga kependidikan ' + s.name, bannerEditBtn('guru', 'Kelola Guru')) +
       '<div class="container py-5"><h2 class="h4 fw-bold mb-3 reveal">Tenaga Pendidik (Guru)</h2>' +
       (data.teachers.length ? '<div class="portal-card overflow-hidden mb-5 reveal"><div class="table-responsive"><table class="table table-hover table-modern mb-0 small"><thead><tr><th>Nama</th><th>NIP / NUPTK</th><th>Mata Pelajaran</th><th>Status</th></tr></thead><tbody>' +
       data.teachers.map(function (t) { return '<tr><td class="fw-semibold">' + escapeHtml(t.name) + '</td><td class="tabular-nums">' + escapeHtml(t.nip || t.nuptk || '-') + '</td><td>' + escapeHtml(t.subject) + '</td><td>' + escapeHtml(t.employment_status || '-') + '</td></tr>'; }).join('') +
@@ -437,7 +472,7 @@ export function renderPublicPage(page, data, param) {
 
   // STATISTIK SISWA & ROMBEL
   if (page === 'statistik-siswa' || page === 'rombel') {
-    return pageHeading('Data Akademik', 'Statistik Siswa & Rombongan Belajar', 'Rekap jumlah peserta didik per kelas') +
+    return pageHeading('Data Akademik', 'Statistik Siswa & Rombongan Belajar', 'Rekap jumlah peserta didik per kelas', bannerEditBtn('kelas', 'Kelola Rombel')) +
       '<div class="container py-5"><div class="row g-4"><div class="col-lg-6 reveal-left"><div class="portal-card p-4 h-100"><h3 class="h5 fw-bold mb-3">Distribusi Siswa per Kelas</h3><div style="height:280px"><canvas id="chartStudentPublic"></canvas></div></div></div>' +
       '<div class="col-lg-6 reveal-right"><div class="portal-card p-4 h-100"><h3 class="h5 fw-bold mb-3">Daftar Rombel (' + data.classes.length + ')</h3>' +
       (data.classes.length ? '<div class="table-responsive"><table class="table table-modern table-hover small mb-0"><thead><tr><th>Kelas</th><th>Wali Kelas</th><th>Siswa</th></tr></thead><tbody>' +
@@ -447,11 +482,11 @@ export function renderPublicPage(page, data, param) {
 
   // PRESTASI / EKSKUL / SARPRAS
   if (page === 'prestasi') {
-    return pageHeading('Apresiasi', 'Prestasi Sekolah & Siswa', 'Capaian akademik dan non-akademik') +
+    return pageHeading('Apresiasi', 'Prestasi Sekolah & Siswa', 'Capaian akademik dan non-akademik', bannerEditBtn('prestasi', 'Kelola Prestasi')) +
       '<div class="container py-5"><div class="row g-4">' +
       (data.achievements.length ? data.achievements.map(function (a, idx) {
         return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100 d-flex flex-column">' +
-          '<div class="d-flex justify-content-between align-items-start mb-3"><span class="ach-trophy-icon"><i class="bi bi-trophy-fill"></i></span><span class="small text-muted tabular-nums">' + escapeHtml(a.year) + '</span></div>' +
+          '<div class="d-flex justify-content-between align-items-start mb-3"><span class="ach-trophy-icon"><i class="bi bi-trophy-fill"></i></span><div class="d-flex align-items-center gap-2"><span class="small text-muted tabular-nums">' + escapeHtml(a.year) + '</span>' + itemEditChip('prestasi', a.id) + '</div></div>' +
           '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(a.level) + '</div>' +
           '<h3 class="h6 fw-bold mt-1">' + escapeHtml(a.title) + '</h3>' +
           '<div class="small text-muted flex-grow-1">' + escapeHtml(a.student_or_team) + '</div>' +
@@ -459,11 +494,11 @@ export function renderPublicPage(page, data, param) {
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada data prestasi.') + '</div>') + '</div></div>';
   }
   if (page === 'ekstrakurikuler') {
-    return pageHeading('Pengembangan Minat', 'Ekstrakurikuler', 'Wadah bakat dan kepemimpinan siswa') +
+    return pageHeading('Pengembangan Minat', 'Ekstrakurikuler', 'Wadah bakat dan kepemimpinan siswa', bannerEditBtn('ekskul', 'Kelola Ekskul')) +
       '<div class="container py-5"><div class="row g-4">' +
       (data.extracurriculars.length ? data.extracurriculars.map(function (e, idx) {
         return '<div class="col-md-6 col-lg-4 reveal reveal-delay-' + ((idx % 3) + 1) + '"><div class="portal-card portal-card-hover p-4 h-100">' +
-          '<div class="kpi-icon-box kpi-icon-teal mb-3"><i class="bi bi-lightning-charge-fill"></i></div>' +
+          '<div class="d-flex justify-content-between align-items-start mb-3"><div class="kpi-icon-box kpi-icon-teal"><i class="bi bi-lightning-charge-fill"></i></div>' + itemEditChip('ekskul', e.id) + '</div>' +
           '<h3 class="h5 fw-bold">' + escapeHtml(e.name) + '</h3>' +
           '<div class="small text-muted">Pembina: <strong class="text-dark">' + escapeHtml(e.coach || '-') + '</strong></div>' +
           '<div class="small text-muted">Jadwal: ' + escapeHtml(e.schedule || '-') + '</div>' +
@@ -471,7 +506,7 @@ export function renderPublicPage(page, data, param) {
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada data ekstrakurikuler.') + '</div>') + '</div></div>';
   }
   if (page === 'sarpras') {
-    return pageHeading('Fasilitas', 'Sarana & Prasarana', 'Inventaris gedung, ruang kelas, dan laboratorium') +
+    return pageHeading('Fasilitas', 'Sarana & Prasarana', 'Inventaris gedung, ruang kelas, dan laboratorium', bannerEditBtn('sarpras', 'Kelola Sarpras')) +
       '<div class="container py-5 reveal">' +
       (data.facilities.length ? '<div class="portal-card overflow-hidden"><div class="table-responsive"><table class="table table-modern table-hover small mb-0"><thead><tr><th>Kode</th><th>Nama Fasilitas</th><th>Kategori</th><th>Jumlah</th><th>Kondisi</th></tr></thead><tbody>' +
       data.facilities.map(function (f) { return '<tr><td class="tabular-nums">' + escapeHtml(f.code) + '</td><td class="fw-semibold">' + escapeHtml(f.name) + '</td><td>' + escapeHtml(f.category || '-') + '</td><td class="tabular-nums">' + escapeHtml(f.quantity) + '</td><td>' + escapeHtml(f.condition || 'Baik') + '</td></tr>'; }).join('') +
@@ -481,31 +516,31 @@ export function renderPublicPage(page, data, param) {
   // GALERI FOTO & VIDEO
   if (page === 'galeri-foto') {
     const photos = data.galleries.filter(function (g) { return g.media_type !== 'video'; });
-    return pageHeading('Dokumentasi', 'Galeri Foto', 'Momen kegiatan sekolah') +
+    return pageHeading('Dokumentasi', 'Galeri Foto', 'Momen kegiatan sekolah', bannerEditBtn('galeri-foto', 'Kelola Galeri')) +
       '<div class="container py-5"><div class="row g-4">' +
       (photos.length ? photos.map(function (g, idx) {
         const img = sanitizeUrl(g.cover_url);
         return '<div class="col-6 col-md-4 col-lg-3 reveal-scale reveal-delay-' + ((idx % 4) + 1) + '"><div class="portal-card portal-card-hover overflow-hidden h-100">' +
           '<div class="img-zoom-wrap">' +
           (img ? '<img src="' + escapeHtml(img) + '" class="w-100" style="height:190px;object-fit:cover;cursor:pointer" data-lightbox="' + escapeHtml(img) + '" data-title="' + escapeHtml(g.title) + '" alt="' + escapeHtml(g.title) + '">' : '<div class="p-5 bg-light text-center text-muted"><i class="bi bi-image fs-2"></i></div>') +
-          '</div><div class="p-3"><div class="small fw-bold">' + escapeHtml(g.title) + '</div><div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div></div></div>';
+          '</div><div class="p-3 d-flex justify-content-between align-items-center gap-2"><div class="min-w-0"><div class="small fw-bold text-truncate">' + escapeHtml(g.title) + '</div><div class="text-muted" style="font-size:11px">' + escapeHtml(formatDateId(g.event_date)) + '</div></div>' + itemEditChip('galeri-foto', g.id) + '</div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada album foto.') + '</div>') + '</div></div>';
   }
   if (page === 'galeri-video') {
     const videos = data.galleries.filter(function (g) { return g.media_type === 'video' || g.youtube_url; });
-    return pageHeading('Dokumentasi Video', 'Galeri Video', 'Dokumentasi video YouTube resmi sekolah') +
+    return pageHeading('Dokumentasi Video', 'Galeri Video', 'Dokumentasi video YouTube resmi sekolah', bannerEditBtn('galeri-video', 'Kelola Video')) +
       '<div class="container py-5"><div class="row g-4">' +
       (videos.length ? videos.map(function (v, idx) {
         const id = extractYoutubeId(v.youtube_url);
         return '<div class="col-md-6 reveal reveal-delay-' + ((idx % 2) + 1) + '"><div class="portal-card overflow-hidden">' +
           (id ? '<div class="ratio ratio-16x9"><iframe src="https://www.youtube.com/embed/' + escapeHtml(id) + '" allowfullscreen loading="lazy" title="' + escapeHtml(v.title) + '"></iframe></div>' : '') +
-          '<div class="p-3 fw-bold small">' + escapeHtml(v.title) + '</div></div></div>';
+          '<div class="p-3 d-flex justify-content-between align-items-center gap-2"><span class="fw-bold small">' + escapeHtml(v.title) + '</span>' + itemEditChip('galeri-video', v.id) + '</div></div></div>';
       }).join('') : '<div class="col-12">' + emptyBox('Belum ada video YouTube.') + '</div>') + '</div></div>';
   }
 
   // DOWNLOAD DOKUMEN
   if (page === 'download') {
-    return pageHeading('Pusat Berkas', 'Download Dokumen', 'Formulir, panduan, dan dokumen resmi sekolah') +
+    return pageHeading('Pusat Berkas', 'Download Dokumen', 'Formulir, panduan, dan dokumen resmi sekolah', bannerEditBtn('dokumen', 'Kelola Dokumen')) +
       '<div class="container py-5"><div class="d-grid gap-3">' +
       (data.documents.length ? data.documents.map(function (d, idx) {
         const link = sanitizeUrl(d.file_url);
@@ -513,7 +548,8 @@ export function renderPublicPage(page, data, param) {
           '<div><div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(d.category || 'Dokumen') + '</div>' +
           '<div class="fw-bold fs-6">' + escapeHtml(d.title) + '</div>' +
           '<div class="small text-muted">' + escapeHtml(d.description || d.file_name) + '</div></div>' +
-          (link ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer" class="btn btn-brand btn-sm rounded-pill px-4 flex-shrink-0"><i class="bi bi-download me-1"></i>Unduh</a>' : '') + '</div>';
+          '<div class="d-flex align-items-center gap-2 flex-shrink-0">' + itemEditChip('dokumen', d.id) +
+          (link ? '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener noreferrer" class="btn btn-brand btn-sm rounded-pill px-4"><i class="bi bi-download me-1"></i>Unduh</a>' : '') + '</div></div>';
       }).join('') : emptyBox('Belum ada dokumen unduhan.')) + '</div></div>';
   }
 
@@ -522,7 +558,7 @@ export function renderPublicPage(page, data, param) {
     const per = data.ppdbPeriod;
     const tracks = per && Array.isArray(per.tracks) ? per.tracks : [{ name: 'Zonasi', quota: 150 }, { name: 'Prestasi', quota: 90 }, { name: 'Afirmasi', quota: 45 }];
     const reqs = per && Array.isArray(per.requirements) ? per.requirements : ['Kartu Keluarga (KK)', 'Rapor / SKL', 'Pas Foto 3x4'];
-    return pageHeading('Penerimaan Peserta Didik Baru', per ? per.title : 'PPDB Online', per ? ('Periode: ' + formatDateId(per.start_date) + ' s.d. ' + formatDateId(per.end_date) + ' · Kuota: ' + per.total_quota + ' siswa') : 'Pendaftaran Peserta Didik Baru') +
+    return pageHeading('Penerimaan Peserta Didik Baru', per ? per.title : 'PPDB Online', per ? ('Periode: ' + formatDateId(per.start_date) + ' s.d. ' + formatDateId(per.end_date) + ' · Kuota: ' + per.total_quota + ' siswa') : 'Pendaftaran Peserta Didik Baru', bannerEditBtn('ppdb', 'Kelola PPDB')) +
       '<div class="container py-5"><div class="row g-4">' +
       '<div class="col-lg-5 reveal-left"><div class="portal-card p-4 p-lg-5 mb-4">' +
       '<div class="section-eyebrow eyebrow-teal mb-3">Jalur &amp; Kuota</div>' +
@@ -549,7 +585,7 @@ export function renderPublicPage(page, data, param) {
   // KONTAK
   if (page === 'kontak') {
     const contactMapSrc = extractMapEmbedUrl(s.map_embed_url);
-    return pageHeading('Hubungi Kami', 'Kontak & Lokasi Sekolah', s.name) +
+    return pageHeading('Hubungi Kami', 'Kontak & Lokasi Sekolah', s.name, bannerEditBtn('identitas', 'Edit Kontak & Peta')) +
       '<div class="container py-5"><div class="row g-4"><div class="col-md-5 reveal-left"><div class="portal-card p-4 p-lg-5 h-100">' +
       '<div class="section-eyebrow mb-3">Alamat &amp; Saluran Resmi</div>' +
       '<p class="small mb-3 d-flex gap-2"><i class="bi bi-geo-alt-fill fs-6 flex-shrink-0" style="color:var(--cta-hover)"></i><span>' + escapeHtml(s.address || '-') + '</span></p>' +
