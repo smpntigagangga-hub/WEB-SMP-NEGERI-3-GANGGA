@@ -27,7 +27,19 @@ if (lintOnly) {
 fs.rmSync(distDir, { recursive: true, force: true });
 fs.mkdirSync(distDir, { recursive: true });
 
-for (const item of ['index.html', 'css', 'js', 'supabase', 'README_SUPABASE_GITHUB.md', '.nojekyll']) {
+for (const item of [
+  'index.html',
+  'favicon.ico',
+  'favicon-16x16.png',
+  'favicon-32x32.png',
+  'favicon-192x192.png',
+  'apple-touch-icon.png',
+  'css',
+  'js',
+  'supabase',
+  'README_SUPABASE_GITHUB.md',
+  '.nojekyll',
+]) {
   const src = path.join(rootDir, item);
   if (fs.existsSync(src)) {
     fs.cpSync(src, path.join(distDir, item), { recursive: true, force: true });
