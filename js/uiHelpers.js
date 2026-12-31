@@ -162,6 +162,112 @@ export function showToast(message, type) {
   setTimeout(function () { el.remove(); }, 4000);
 }
 
+export function estimateReadingMinutes(text) {
+  var clean = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!clean) return 1;
+  var words = clean.split(' ').filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+export function normalizeIndonesianPhone(raw) {
+  var digits = String(raw || '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0')) digits = '62' + digits.slice(1);
+  if (!digits.startsWith('62') && digits.startsWith('8')) digits = '62' + digits;
+  return digits.length >= 9 ? digits : '';
+}
+
+export function buildWhatsAppUrl(phone, message) {
+  var normalized = normalizeIndonesianPhone(phone);
+  if (!normalized) return '';
+  var base = 'https://wa.me/' + normalized;
+  return message ? base + '?text=' + encodeURIComponent(String(message)) : base;
+}
+
+export function isMissingSchemaError(err) {
+  if (!err) return false;
+  var msg = String(err.message || err.details || err.hint || err).toLowerCase();
+  var code = String(err.code || '').toUpperCase();
+  return (
+    code === '42P01' ||
+    code === '42703' ||
+    code === '42883' ||
+    code === 'PGRST202' ||
+    code === 'PGRST204' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('could not find the function') ||
+    msg.includes('could not find the') && msg.includes('column') ||
+    msg.includes('does not exist')
+  );
+}
+
+export function exportToExcelOrCsv(filenameBase, sheetName, headers, rows) {
+  var safeBase = String(filenameBase || 'export').replace(/[^a-zA-Z0-9_-]/g, '-');
+  if (typeof window !== 'undefined' && window.XLSX) {
+    var aoa = [headers].concat(rows.map(function (r) {
+      return r.map(function (cell) {
+        var s = cell === null || cell === undefined ? '' : String(cell);
+        return /^[=+\-@]/.test(s) ? "'" + s : s;
+      });
+    }));
+    var ws = window.XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = headers.map(function (h, idx) {
+      var maxLen = String(h || '').length;
+      rows.forEach(function (r) {
+        var l = String(r[idx] ?? '').length;
+        if (l > maxLen) maxLen = l;
+      });
+      return { wch: Math.min(48, Math.max(12, maxLen + 2)) };
+    });
+    var wb = window.XLSX.utils.book_new();
+    window.XLSX.utils.book_append_sheet(wb, ws, String(sheetName || 'Data').slice(0, 31));
+    window.XLSX.writeFile(wb, safeBase + '.xlsx');
+    return 'xlsx';
+  }
+  downloadTextFile(safeBase + '.csv', '\ufeff' + toCsv(headers, rows), 'text/csv;charset=utf-8');
+  return 'csv';
+}
+
+export function confirmActionModal(opts) {
+  var cfg = opts || {};
+  return new Promise(function (resolve) {
+    var modalEl = document.getElementById('confirmDeleteModal');
+    if (!modalEl || typeof window === 'undefined' || !window.bootstrap) {
+      resolve(false);
+      return;
+    }
+    var titleEl = document.getElementById('confirmDeleteTitle');
+    var msgEl = document.getElementById('confirmDeleteMessage');
+    var okBtn = document.getElementById('confirmDeleteOkBtn');
+    if (titleEl) titleEl.textContent = cfg.title || 'Konfirmasi Hapus';
+    if (msgEl) msgEl.textContent = cfg.message || 'Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan.';
+    if (okBtn) {
+      okBtn.textContent = cfg.confirmLabel || 'Ya, Hapus';
+      okBtn.className = 'btn btn-sm fw-semibold rounded-pill px-4 ' + (cfg.confirmClass || 'btn-danger');
+    }
+
+    var decided = false;
+    var bsModal = window.bootstrap.Modal.getOrCreateInstance(modalEl);
+
+    function onConfirm() {
+      decided = true;
+      bsModal.hide();
+      resolve(true);
+    }
+    function onHidden() {
+      okBtn?.removeEventListener('click', onConfirm);
+      modalEl.removeEventListener('hidden.bs.modal', onHidden);
+      if (!decided) resolve(false);
+    }
+
+    okBtn?.addEventListener('click', onConfirm, { once: true });
+    modalEl.addEventListener('hidden.bs.modal', onHidden, { once: true });
+    bsModal.show();
+  });
+}
+
 export const DEFAULT_MENUS = [
   { id: 1, parent_id: null, label: 'Beranda', target_page: 'beranda', sort_order: 1, is_active: true },
   { id: 2, parent_id: null, label: 'Profil', target_page: 'profil', sort_order: 2, is_active: true },

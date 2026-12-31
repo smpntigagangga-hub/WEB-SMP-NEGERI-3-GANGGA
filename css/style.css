@@ -1162,9 +1162,147 @@ img {
   }
 }
 
+/* ==================== PWA, CAROUSEL, SOCIAL, SHARE & ADMIN UPGRADES ==================== */
+.offline-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1090;
+  background: #b45309;
+  color: #fff;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.hero-carousel-wrap .carousel-control-prev,
+.hero-carousel-wrap .carousel-control-next {
+  width: 46px;
+  height: 46px;
+  top: 50%;
+  transform: translateY(-50%);
+  bottom: auto;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  opacity: 0.85;
+  backdrop-filter: blur(6px);
+  z-index: 5;
+}
+
+.hero-carousel-wrap .carousel-control-prev { left: 1rem; }
+.hero-carousel-wrap .carousel-control-next { right: 1rem; }
+.hero-carousel-wrap .carousel-control-prev:hover,
+.hero-carousel-wrap .carousel-control-next:hover {
+  background: rgba(29, 78, 216, 0.82);
+  opacity: 1;
+}
+
+.hero-carousel-wrap .carousel-indicators {
+  bottom: 4rem;
+  z-index: 5;
+}
+
+.hero-carousel-wrap .carousel-indicators [data-bs-target] {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 0;
+  background-color: rgba(255, 255, 255, 0.55);
+  transition: width 0.24s ease, border-radius 0.24s ease, background-color 0.24s ease;
+}
+
+.hero-carousel-wrap .carousel-indicators .active {
+  width: 28px;
+  border-radius: 999px;
+  background-color: #fbbf24;
+}
+
+@media (max-width: 767.98px) {
+  .hero-carousel-wrap .carousel-control-prev,
+  .hero-carousel-wrap .carousel-control-next {
+    width: 36px;
+    height: 36px;
+  }
+  .hero-carousel-wrap .carousel-indicators { bottom: 2.3rem; }
+}
+
+.footer-wa-btn {
+  background: #16a34a;
+  color: #fff;
+  border: 0;
+  font-weight: 600;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.footer-wa-btn:hover {
+  background: #15803d;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.social-icon-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  text-decoration: none;
+  font-size: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.social-icon-btn:hover {
+  background: #fbbf24;
+  color: var(--dark);
+  border-color: #fbbf24;
+  transform: translateY(-2px);
+}
+
+.news-share-bar {
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px solid rgba(29, 78, 216, 0.14);
+  border-radius: 1rem;
+}
+
+.ppdb-mode-tabs .nav-link {
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--slate-700);
+  background: #fff;
+  border: 1px solid var(--border-soft);
+  padding: 0.55rem 1.25rem;
+}
+
+.ppdb-mode-tabs .nav-link.active {
+  background: linear-gradient(135deg, var(--primary) 0%, var(--indigo) 100%);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 8px 18px -10px rgba(29, 78, 216, 0.55);
+}
+
+.filter-toolbar {
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+}
+
+.admin-chart-card canvas {
+  max-height: 250px;
+}
+
 /* ==================== PRINT ==================== */
 @media print {
-  header, footer, .topbar, .btn, .toast-container, .back-to-top, .wave-divider, .quick-edit-chip, .quick-edit-banner-btn {
+  header, footer, .topbar, .btn, .toast-container, .back-to-top, .wave-divider, .quick-edit-chip, .quick-edit-banner-btn, .offline-banner {
     display: none !important;
   }
   body {

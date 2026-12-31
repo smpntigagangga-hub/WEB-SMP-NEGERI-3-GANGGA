@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://smpntigagangga-hub.github.io/WEB-SMP-NEGERI-3-GANGGA/sitemap.xml

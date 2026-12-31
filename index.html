@@ -8,12 +8,41 @@
   <meta property="og:title" content="SMP Negeri 3 Gangga — Portal Resmi Sekolah" />
   <meta property="og:description" content="Portal resmi informasi akademik, berita, prestasi, galeri kegiatan, dan layanan PPDB Online SMP Negeri 3 Gangga." />
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="SMP Negeri 3 Gangga" />
+  <meta property="og:image" content="./pwa-512x512.png" />
+  <meta property="og:locale" content="id_ID" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="SMP Negeri 3 Gangga — Portal Resmi Sekolah" />
+  <meta name="twitter:description" content="Portal resmi informasi akademik, berita, prestasi, galeri kegiatan, dan layanan PPDB Online SMP Negeri 3 Gangga." />
+  <meta name="twitter:image" content="./pwa-512x512.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SMPN3Gangga" />
   <link rel="icon" type="image/x-icon" href="./favicon.ico" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16x16.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="./favicon-192x192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <meta name="theme-color" content="#1e3a8a" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "School",
+    "name": "SMP Negeri 3 Gangga",
+    "alternateName": "SMPN 3 Gangga",
+    "identifier": "50200393",
+    "url": "https://smpntigagangga-hub.github.io/WEB-SMP-NEGERI-3-GANGGA/",
+    "logo": "https://smpntigagangga-hub.github.io/WEB-SMP-NEGERI-3-GANGGA/pwa-512x512.png",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "Gangga, Lombok Utara",
+      "addressRegion": "Nusa Tenggara Barat",
+      "addressCountry": "ID"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -22,6 +51,9 @@
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
+  <div id="offlineBanner" class="offline-banner d-none" role="status" aria-live="polite">
+    <i class="bi bi-wifi-off me-2"></i>Anda sedang offline — menampilkan halaman yang tersimpan di perangkat.
+  </div>
   <div id="portal-root">
     <div class="portal-loader d-flex flex-column justify-content-center align-items-center min-vh-100 text-center px-3">
       <div class="loader-ring mb-3" aria-hidden="true"></div>
@@ -97,6 +129,50 @@
         </div>
         <div class="modal-body text-center p-3 bg-black">
           <img id="lightboxImg" src="" alt="" class="img-fluid rounded-3" style="max-height:76vh;object-fit:contain" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Hapus (menggantikan window.confirm) -->
+  <div class="modal fade" id="confirmDeleteModal" tabindex="-1" aria-hidden="true" aria-labelledby="confirmDeleteTitle">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:410px">
+      <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+        <div class="modal-header border-0 pb-0 px-4 pt-4">
+          <div class="d-flex align-items-center gap-2">
+            <span class="rounded-circle bg-danger-subtle text-danger d-inline-flex align-items-center justify-content-center" style="width:38px;height:38px"><i class="bi bi-exclamation-triangle-fill"></i></span>
+            <h5 class="modal-title fw-bold fs-6 mb-0" id="confirmDeleteTitle">Konfirmasi Hapus</h5>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body px-4 py-3 text-muted small" id="confirmDeleteMessage">
+          Apakah Anda yakin ingin menghapus data ini?
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-1 gap-2">
+          <button type="button" class="btn btn-light btn-sm fw-semibold rounded-pill px-4" data-bs-dismiss="modal">Batal</button>
+          <button type="button" id="confirmDeleteOkBtn" class="btn btn-danger btn-sm fw-semibold rounded-pill px-4">Ya, Hapus</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Panduan Instal PWA iOS Safari -->
+  <div class="modal fade" id="iosInstallModal" tabindex="-1" aria-hidden="true" aria-labelledby="iosInstallTitle">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:400px">
+      <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
+        <div class="modal-header border-0 pb-0 px-4 pt-4">
+          <h5 class="modal-title fw-bold fs-6" id="iosInstallTitle"><i class="bi bi-phone me-2 text-primary"></i>Pasang Aplikasi di iPhone/iPad</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+        </div>
+        <div class="modal-body px-4 py-3 small text-muted">
+          <ol class="ps-3 mb-0 lh-lg">
+            <li>Ketuk ikon <strong>Bagikan</strong> (<i class="bi bi-box-arrow-up text-primary"></i>) di bilah bawah Safari.</li>
+            <li>Gulir ke bawah lalu pilih <strong>Tambahkan ke Layar Utama</strong> (<i class="bi bi-plus-square"></i>).</li>
+            <li>Ketuk <strong>Tambah</strong> di pojok kanan atas untuk selesai.</li>
+          </ol>
+        </div>
+        <div class="modal-footer border-0 px-4 pb-4 pt-1">
+          <button type="button" class="btn btn-brand btn-sm fw-semibold rounded-pill px-4" data-bs-dismiss="modal">Mengerti</button>
         </div>
       </div>
     </div>

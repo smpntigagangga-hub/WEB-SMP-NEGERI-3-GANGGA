@@ -11,16 +11,35 @@ export const PPDB_STATUSES = [
   'Daftar ulang',
 ];
 
+function secureRandomInt(min, max) {
+  const range = max - min + 1;
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return min + (buf[0] % range);
+}
+
+export function generateRegistrationCode(year) {
+  const y = year || new Date().getFullYear();
+  return 'PPDB-' + y + '-' + String(secureRandomInt(100000, 999999));
+}
+
+export function generatePpdbPin() {
+  return String(secureRandomInt(100000, 999999));
+}
+
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buf), function (b) { return b.toString(16).padStart(2, '0'); }).join('');
 }
 
+export async function hashPpdbPin(regNo, pin) {
+  return sha256Hex(String(regNo || '').trim().toUpperCase() + ':' + String(pin || '').trim());
+}
+
 export async function submitPpdbApplication(payload, files) {
-  const year = new Date().getFullYear();
-  const regNo = 'PPDB-' + year + '-' + String(Math.floor(1000 + Math.random() * 9000));
-  const pin = String(Math.floor(100000 + Math.random() * 900000));
-  const pinHash = await sha256Hex(regNo + ':' + pin);
+  const regNo = generateRegistrationCode(new Date().getFullYear());
+  const pin = generatePpdbPin();
+  const pinHash = await hashPpdbPin(regNo, pin);
 
   const { data: applicant, error } = await supabase
     .from('ppdb_applicants')
@@ -46,21 +65,41 @@ export async function submitPpdbApplication(payload, files) {
     .single();
   if (error) throw error;
 
+  const uploadWarnings = [];
   for (const item of (files || [])) {
     if (!item.file) continue;
     try {
       const uploaded = await uploadPpdbDocument(item.file, regNo);
-      await supabase.from('ppdb_documents').insert({
+      const { error: docErr } = await supabase.from('ppdb_documents').insert({
         school_id: SUPABASE_CONFIG.SCHOOL_ID,
         applicant_id: applicant.id,
         doc_type: item.docType,
         storage_path: uploaded.path,
         original_name: item.file.name,
       });
+      if (docErr) {
+        uploadWarnings.push(item.docType + ': ' + docErr.message);
+      }
     } catch (uploadErr) {
-      console.warn('Upload berkas dilewati:', uploadErr.message);
+      uploadWarnings.push(item.docType + ': ' + (uploadErr && uploadErr.message ? uploadErr.message : 'Gagal mengunggah berkas.'));
     }
   }
 
-  return { applicant, registrationNumber: regNo, pin };
+  return { applicant, registrationNumber: regNo, pin, uploadWarnings };
+}
+
+export async function checkPpdbStatus(regNo, pin) {
+  const cleanReg = String(regNo || '').trim().toUpperCase();
+  const cleanPin = String(pin || '').trim();
+  if (!cleanReg || !cleanPin) {
+    throw new Error('Nomor Pendaftaran dan PIN wajib diisi.');
+  }
+  const pinHash = await hashPpdbPin(cleanReg, cleanPin);
+  const { data, error } = await supabase.rpc('check_ppdb_status', {
+    p_reg_no: cleanReg,
+    p_pin_hash: pinHash,
+  });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
 }

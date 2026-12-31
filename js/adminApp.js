@@ -3,7 +3,7 @@ import { SUPABASE_CONFIG } from './config.js';
 import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
-import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, imageFrameStyle, sanitizeUrl } from './uiHelpers.js';
+import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, imageFrameStyle, sanitizeUrl, exportToExcelOrCsv, confirmActionModal, isMissingSchemaError } from './uiHelpers.js';
 import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
 import { formatBytesId } from './imageCompress.js';
 
@@ -33,6 +33,7 @@ const ADMIN_MODULES = [
   { id: 'galeri-video', label: 'Galeri Video', icon: 'bi-play-btn' },
   { id: 'dokumen', label: 'Dokumen Download', icon: 'bi-file-earmark-arrow-down' },
   { id: 'ppdb', label: 'PPDB Online', icon: 'bi-clipboard2-check' },
+  { id: 'pesan', label: 'Pesan Masuk', icon: 'bi-envelope-paper' },
   { id: 'pengguna', label: 'Pengguna & Hak Akses', icon: 'bi-shield-lock' },
   { id: 'backup', label: 'Backup JSON', icon: 'bi-download' },
   { id: 'audit', label: 'Log Aktivitas', icon: 'bi-clock-history' },
@@ -47,11 +48,11 @@ const CRUD_CONFIG = {
   slider: { table: 'sliders', title: 'Slider / Banner Beranda', cols: ['title', 'cta_label', 'sort_order'], fields: [
     { name: 'title', label: 'Judul Utama', required: true },
     { name: 'subtitle', label: 'Subjudul' },
-    { name: 'image_url', label: 'URL Gambar Banner', required: true },
+    { name: 'image_url', label: 'URL Gambar Banner (atau unggah file di bawah)', fullWidth: true },
     { name: 'cta_label', label: 'Teks Tombol', value: 'Daftar PPDB Online' },
     { name: 'cta_target', label: 'Target Tombol', value: 'ppdb' },
     { name: 'sort_order', label: 'Urutan', type: 'number', value: '1' },
-  ], defaults: { is_active: true } },
+  ], defaults: { is_active: true }, hasImageUpload: true, imageField: 'image_url' },
   pengumuman: { table: 'announcements', title: 'Pengumuman Sekolah', cols: ['title', 'category', 'published_at'], fields: [
     { name: 'title', label: 'Judul Pengumuman', required: true },
     { name: 'category', label: 'Kategori', value: 'Umum' },
@@ -177,7 +178,11 @@ export async function renderAdminShell(root, data, profile, activeModule, onExit
     '<header class="bg-white border-bottom px-4 py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">' +
     '<div><div class="text-muted small">Dashboard Admin / ' + escapeHtml(profile?.roles?.name || roleCode) + '</div><h1 class="h5 fw-bold mb-0">' + escapeHtml((ADMIN_MODULES.find(function (m) { return m.id === mod; }) || {}).label || 'Dashboard') + '</h1></div>' +
     '<div class="small text-muted"><i class="bi bi-person-circle me-1"></i>' + escapeHtml(profile?.name || profile?.email) + '</div></header>' +
-    '<main class="p-4 flex-grow-1 overflow-auto" id="adminMainBody"><div class="text-muted small">Memuat modul...</div></main>' +
+    '<main class="p-4 flex-grow-1 overflow-auto" id="adminMainBody">' +
+    (profile && profile.unlinked
+      ? '<div class="alert alert-warning rounded-3 small d-flex align-items-start gap-2 mb-3"><i class="bi bi-exclamation-triangle-fill mt-1"></i><div><strong>Akun belum tertaut ke tabel <code>public.users</code>:</strong> Anda masuk sebagai Editor terbatas. Agar akses penuh aktif, minta Super Admin menautkan Auth UID (<code>' + escapeHtml(profile.auth_uid || '-') + '</code>) di tabel <code>public.users</code> Supabase.</div></div>'
+      : '') +
+    '<div id="adminModuleContent"><div class="text-muted small">Memuat modul...</div></div></main>' +
     '</div></div>';
 
   root.querySelectorAll('[data-admin-mod]').forEach(function (btn) {
@@ -192,24 +197,78 @@ export async function renderAdminShell(root, data, profile, activeModule, onExit
     location.reload();
   });
 
-  const body = document.getElementById('adminMainBody');
+  const body = document.getElementById('adminModuleContent') || document.getElementById('adminMainBody');
   await renderAdminModule(body, mod, data, profile, onRefreshData, editContext, onExitToPublic);
 }
 
 async function renderAdminModule(body, mod, data, profile, onRefreshData, editContext, onExitToPublic) {
   const sid = SUPABASE_CONFIG.SCHOOL_ID;
 
-  // 1. DASHBOARD
+  // 1. DASHBOARD (KPI + Chart.js + Aktivitas Terbaru)
   if (mod === 'dashboard') {
-    const { count: ppdbCount } = await supabase.from('ppdb_applicants').select('*', { count: 'exact', head: true }).eq('school_id', sid);
+    const [ppdbRes, studentRes, msgRes, logRes] = await Promise.all([
+      supabase.from('ppdb_applicants').select('status').eq('school_id', sid),
+      supabase.from('students').select('*', { count: 'exact', head: true }).eq('school_id', sid),
+      supabase.from('contact_messages').select('*', { count: 'exact', head: true }).eq('school_id', sid).eq('is_read', false),
+      supabase.from('activity_logs').select('*').eq('school_id', sid).order('id', { ascending: false }).limit(5),
+    ]);
+    const ppdbRows = ppdbRes.data || [];
+    const totalSiswaDb = Number(studentRes.count) || data.classes.reduce(function (sum, c) { return sum + (Number(c.student_count) || 0); }, 0);
+    const unreadMsgCount = msgRes.error ? 0 : (Number(msgRes.count) || 0);
+    const recentLogs = logRes.data || [];
+
+    const statusCounts = {};
+    PPDB_STATUSES.forEach(function (st) { statusCounts[st] = 0; });
+    ppdbRows.forEach(function (r) {
+      const k = r.status || 'Menunggu verifikasi';
+      statusCounts[k] = (statusCounts[k] || 0) + 1;
+    });
+
     body.innerHTML =
       '<div class="row g-3 mb-4">' +
-      '<div class="col-6 col-lg-3"><div class="card border-0 shadow-sm p-3"><div class="small text-muted">Berita Terbit</div><div class="h3 fw-bold mb-0">' + data.news.length + '</div></div></div>' +
-      '<div class="col-6 col-lg-3"><div class="card border-0 shadow-sm p-3"><div class="small text-muted">Guru &amp; Tendik</div><div class="h3 fw-bold mb-0">' + (data.teachers.length + data.staff.length) + '</div></div></div>' +
-      '<div class="col-6 col-lg-3"><div class="card border-0 shadow-sm p-3"><div class="small text-muted">Rombel</div><div class="h3 fw-bold mb-0">' + data.classes.length + '</div></div></div>' +
-      '<div class="col-6 col-lg-3"><div class="card border-0 shadow-sm p-3"><div class="small text-muted">Pendaftar PPDB</div><div class="h3 fw-bold mb-0">' + (ppdbCount || 0) + '</div></div></div></div>' +
-      '<div class="card border-0 shadow-sm p-4"><h2 class="h6 fw-bold mb-2">Selamat Datang di Dashboard Admin CMS</h2>' +
-      '<p class="small text-muted mb-0">Seluruh perubahan yang Anda simpan di sini langsung tersimpan ke database <strong>Supabase PostgreSQL</strong> dan tampil secara real-time untuk seluruh pengunjung website publik. Mulailah dengan membuka menu <strong>Identitas Sekolah</strong> untuk mengganti nama sekolah, jenjang, NPSN, alamat, kontak, dan warna tema.</p></div>';
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Berita Terbit</div><div class="h3 fw-bold mb-0 text-primary">' + data.news.length + '</div></div></div>' +
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Guru &amp; Tendik</div><div class="h3 fw-bold mb-0">' + (data.teachers.length + data.staff.length) + '</div></div></div>' +
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Data Siswa</div><div class="h3 fw-bold mb-0 text-success">' + totalSiswaDb + '</div></div></div>' +
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Rombel</div><div class="h3 fw-bold mb-0">' + data.classes.length + '</div></div></div>' +
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Pendaftar PPDB</div><div class="h3 fw-bold mb-0 text-warning">' + ppdbRows.length + '</div></div></div>' +
+      '<div class="col-6 col-xl-2 col-lg-4"><div class="card border-0 shadow-sm p-3 h-100"><div class="small text-muted">Pesan Belum Dibaca</div><div class="h3 fw-bold mb-0 text-danger">' + unreadMsgCount + '</div></div></div></div>' +
+      '<div class="row g-3 mb-4">' +
+      '<div class="col-lg-7"><div class="card border-0 shadow-sm p-4 h-100 admin-chart-card"><h2 class="h6 fw-bold mb-3"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Distribusi Siswa per Rombel</h2><div style="height:240px"><canvas id="adminChartClasses"></canvas></div></div></div>' +
+      '<div class="col-lg-5"><div class="card border-0 shadow-sm p-4 h-100 admin-chart-card"><h2 class="h6 fw-bold mb-3"><i class="bi bi-pie-chart-fill text-success me-2"></i>Status Pendaftar PPDB</h2><div style="height:240px"><canvas id="adminChartPpdb"></canvas></div></div></div></div>' +
+      '<div class="card border-0 shadow-sm overflow-hidden">' +
+      '<div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center"><h2 class="h6 fw-bold mb-0"><i class="bi bi-clock-history text-secondary me-2"></i>Aktivitas Terbaru</h2><span class="small text-muted">5 aktivitas terakhir</span></div>' +
+      '<div class="table-responsive"><table class="table table-hover small mb-0"><thead class="table-light"><tr><th>Waktu</th><th>Pengguna</th><th>Modul</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>' +
+      (recentLogs.length ? recentLogs.map(function (l) {
+        return '<tr><td class="text-nowrap">' + escapeHtml(formatDateId(l.created_at)) + '</td><td class="fw-semibold">' + escapeHtml(l.user_name) + '</td><td>' + escapeHtml(l.module) + '</td><td><span class="badge bg-light text-dark border">' + escapeHtml(l.action) + '</span></td><td>' + escapeHtml(l.detail) + '</td></tr>';
+      }).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Belum ada log aktivitas tercatat.</td></tr>') +
+      '</tbody></table></div></div>';
+
+    if (window.Chart) {
+      const c1 = document.getElementById('adminChartClasses');
+      if (c1) {
+        new window.Chart(c1, {
+          type: 'bar',
+          data: {
+            labels: data.classes.length ? data.classes.map(function (c) { return c.name; }) : ['Belum Ada'],
+            datasets: [{ label: 'Siswa', data: data.classes.length ? data.classes.map(function (c) { return Number(c.student_count) || 0; }) : [0], backgroundColor: '#1d4ed8', borderRadius: 6 }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } },
+        });
+      }
+      const c2 = document.getElementById('adminChartPpdb');
+      if (c2) {
+        const labels = Object.keys(statusCounts).filter(function (k) { return statusCounts[k] > 0; });
+        const vals = labels.map(function (k) { return statusCounts[k]; });
+        new window.Chart(c2, {
+          type: 'doughnut',
+          data: {
+            labels: labels.length ? labels : ['Belum Ada Pendaftar'],
+            datasets: [{ data: vals.length ? vals : [1], backgroundColor: vals.length ? ['#f59e0b', '#ef4444', '#0ea5e9', '#10b981', '#64748b', '#1d4ed8'] : ['#e2e8f0'] }],
+          },
+          options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } },
+        });
+      }
+    }
     return;
   }
 
@@ -235,13 +294,19 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       '<div class="col-md-6"><label class="form-label small fw-semibold">URL Logo Sekolah</label><input name="logo_url" value="' + escapeHtml(s.logo_url || '') + '" placeholder="https://..." class="form-control form-control-sm"></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">Atau Upload Logo Sekolah (public-media)</label><input name="logo_file" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">URL Embed Peta (iframe src)</label><input name="map_embed_url" value="' + escapeHtml(s.map_embed_url || '') + '" placeholder="https://www.google.com/maps/embed?..." class="form-control form-control-sm"></div>' +
+      '<div class="col-12 border-top pt-3 mt-2"><h2 class="h6 fw-bold mb-1"><i class="bi bi-share text-primary me-1"></i>WhatsApp &amp; Media Sosial Resmi (Opsional)</h2><p class="small text-muted mb-0">Kosongkan kolom yang tidak digunakan. Akan tampil otomatis di footer dan halaman Kontak.</p></div>' +
+      '<div class="col-md-4"><label class="form-label small fw-semibold">Nomor WhatsApp Sekolah</label><input name="whatsapp_number" value="' + escapeHtml(s.whatsapp_number || '') + '" placeholder="0812xxxxxxxx" class="form-control form-control-sm"></div>' +
+      '<div class="col-md-4"><label class="form-label small fw-semibold">Instagram URL</label><input name="instagram_url" value="' + escapeHtml(s.instagram_url || '') + '" placeholder="https://instagram.com/..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-4"><label class="form-label small fw-semibold">YouTube URL</label><input name="youtube_url" value="' + escapeHtml(s.youtube_url || '') + '" placeholder="https://youtube.com/@..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">Facebook URL</label><input name="facebook_url" value="' + escapeHtml(s.facebook_url || '') + '" placeholder="https://facebook.com/..." class="form-control form-control-sm"></div>' +
+      '<div class="col-md-6"><label class="form-label small fw-semibold">TikTok URL</label><input name="tiktok_url" value="' + escapeHtml(s.tiktok_url || '') + '" placeholder="https://tiktok.com/@..." class="form-control form-control-sm"></div>' +
       '<div class="col-12"><button type="submit" class="btn btn-primary fw-semibold px-4">Simpan Identitas Sekolah</button></div></div></form>';
     document.getElementById('formIdentitas').addEventListener('submit', async function (e) {
       e.preventDefault();
       const fd = new FormData(e.target);
       const logoFile = fd.get('logo_file');
       const photoFile = fd.get('principal_photo_file');
-      const payload = {
+      const basePayload = {
         name: fd.get('name'),
         level: fd.get('level'),
         npsn: fd.get('npsn'),
@@ -258,24 +323,41 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         logo_url: fd.get('logo_url'),
         map_embed_url: fd.get('map_embed_url'),
       };
+      const socialPayload = {
+        whatsapp_number: String(fd.get('whatsapp_number') || '').trim() || null,
+        instagram_url: String(fd.get('instagram_url') || '').trim() || null,
+        youtube_url: String(fd.get('youtube_url') || '').trim() || null,
+        facebook_url: String(fd.get('facebook_url') || '').trim() || null,
+        tiktok_url: String(fd.get('tiktok_url') || '').trim() || null,
+      };
       if (logoFile && logoFile.size > 0) {
         try {
           const upLogo = await uploadPublicMedia(logoFile, 'branding');
-          payload.logo_url = upLogo.publicUrl;
+          basePayload.logo_url = upLogo.publicUrl;
           notifyCompressed('Logo sekolah', upLogo.compression);
         } catch (err) { showToast('Upload logo gagal: ' + err.message, 'warning'); }
       }
       if (photoFile && photoFile.size > 0) {
         try {
           const upPhoto = await uploadPublicMedia(photoFile, 'principal');
-          payload.principal_photo_url = upPhoto.publicUrl;
+          basePayload.principal_photo_url = upPhoto.publicUrl;
           notifyCompressed('Foto kepala sekolah', upPhoto.compression);
         } catch (err) { showToast('Upload foto gagal: ' + err.message, 'warning'); }
       }
-      const { error } = await supabase.from('schools').update(payload).eq('id', sid);
+      let { error } = await supabase.from('schools').update(Object.assign({}, basePayload, socialPayload)).eq('id', sid);
+      let usedFallback = false;
+      if (error && isMissingSchemaError(error)) {
+        const retry = await supabase.from('schools').update(basePayload).eq('id', sid);
+        error = retry.error;
+        usedFallback = !error;
+      }
       if (error) return showToast('Gagal menyimpan: ' + error.message, 'danger');
-      await logAudit(profile, 'UPDATE', 'Identitas Sekolah', 'Memperbarui identitas ' + payload.name);
-      showToast('Identitas sekolah berhasil disimpan permanen ke Supabase!', 'success');
+      await logAudit(profile, 'UPDATE', 'Identitas Sekolah', 'Memperbarui identitas ' + basePayload.name);
+      if (usedFallback) {
+        showToast('Identitas utama tersimpan! Jalankan supabase/upgrade_features_v2.sql di Supabase untuk mengaktifkan kolom WhatsApp & media sosial.', 'warning');
+      } else {
+        showToast('Identitas sekolah berhasil disimpan permanen ke Supabase!', 'success');
+      }
       const fresh = await onRefreshData();
       if (fresh) Object.assign(data, fresh);
     });
@@ -430,11 +512,15 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       (initialEdit ? '<button type="button" id="btnCancelEditNews2" class="btn btn-outline-secondary btn-sm px-3">Batal</button>' : '') +
       '</div></div></form>' +
 
-      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr><th style="width:74px">Gambar</th><th>Judul</th><th>Posisi</th><th>Status</th><th>Tanggal</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
+      '<div class="input-group input-group-sm" style="max-width:320px"><span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span><input id="adminNewsSearch" type="search" class="form-control border-start-0" placeholder="Cari judul berita..."></div>' +
+      '<button type="button" id="btnExportNewsExcel" class="btn btn-outline-success btn-sm fw-semibold"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button>' +
+      '</div>' +
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table id="adminNewsTable" class="table table-hover align-middle small mb-0"><thead class="table-light"><tr><th style="width:74px">Gambar</th><th>Judul</th><th>Posisi</th><th>Status</th><th>Tanggal</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
         const pi = parseImageWithPos(r.thumbnail_url);
         const layoutLabel = (layoutOptions.find(function (o) { return o.key === pi.layout; }) || {}).label || 'Atas';
-        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' +
+        return '<tr data-search-row="' + escapeHtml((r.title + ' ' + r.status).toLowerCase()) + '"' + (editingId === r.id ? ' class="table-primary"' : '') + '>' +
           '<td>' + (pi.url ? '<img src="' + escapeHtml(pi.url) + '" alt="" class="rounded-2 border" style="width:58px;height:40px;object-fit:' + pi.fit + ';object-position:' + pi.x + '% ' + pi.y + '%">' : '<div class="rounded-2 bg-light border d-flex align-items-center justify-content-center text-muted" style="width:58px;height:40px"><i class="bi bi-image"></i></div>') + '</td>' +
           '<td class="fw-semibold">' + escapeHtml(r.title) + '</td>' +
           '<td class="text-muted">' + escapeHtml(layoutLabel) + (pi.url ? ' <span class="tabular-nums">(' + pi.x + '%,' + pi.y + '%)</span>' : '') + '</td>' +
@@ -443,7 +529,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
           '<td class="text-end text-nowrap">' +
           '<button type="button" data-edit-news="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
           (r.status === 'Published' ? '<a href="#berita/' + escapeHtml(r.slug || r.id) + '" data-view-news class="btn btn-outline-secondary btn-sm py-0 me-1" title="Lihat halaman terbit"><i class="bi bi-eye"></i></a>' : '') +
-          '<button type="button" data-del-news="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
+          '<button type="button" data-del-news="' + r.id + '" data-del-label="' + escapeHtml(r.title) + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
       }).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada berita.</td></tr>') +
       '</tbody></table></div></div>';
 
@@ -651,10 +737,34 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       });
     });
 
+    document.getElementById('adminNewsSearch')?.addEventListener('input', function (e) {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      body.querySelectorAll('#adminNewsTable tbody tr[data-search-row]').forEach(function (tr) {
+        tr.classList.toggle('d-none', Boolean(q) && !tr.getAttribute('data-search-row').includes(q));
+      });
+    });
+    document.getElementById('btnExportNewsExcel')?.addEventListener('click', function () {
+      const fmt = exportToExcelOrCsv(
+        'berita_sekolah_' + new Date().toISOString().slice(0, 10),
+        'Berita',
+        ['Judul', 'Status', 'Tanggal Publikasi', 'Ringkasan', 'Slug'],
+        list.map(function (r) { return [r.title, r.status, toDateInputValue(r.published_at), r.excerpt || '', r.slug || '']; })
+      );
+      showToast('Data berita diekspor ke .' + fmt, 'success');
+    });
+
     body.querySelectorAll('[data-del-news]').forEach(function (btn) {
       btn.addEventListener('click', async function () {
+        const label = btn.getAttribute('data-del-label') || 'berita ini';
+        const ok = await confirmActionModal({
+          title: 'Hapus Berita',
+          message: 'Apakah Anda yakin ingin menghapus "' + label + '"? Tindakan ini tidak dapat dibatalkan.',
+          confirmLabel: 'Ya, Hapus Berita',
+        });
+        if (!ok) return;
         const { error } = await supabase.from('news').delete().eq('id', btn.getAttribute('data-del-news'));
         if (error) return showToast('Gagal menghapus: ' + error.message, 'danger');
+        await logAudit(profile, 'DELETE', 'Berita Sekolah', 'Menghapus ' + label);
         showToast('Berita dihapus.', 'success');
         const fresh = await onRefreshData();
         if (fresh) Object.assign(data, fresh);
@@ -664,17 +774,64 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
     return;
   }
 
-  // 5. PPDB ONLINE ADMIN
+  // 5. PPDB ONLINE ADMIN (Search + Export Excel + Lihat Berkas Signed URL)
   if (mod === 'ppdb') {
-    const { data: apps } = await supabase.from('ppdb_applicants').select('*').eq('school_id', sid).order('id', { ascending: false });
+    const [{ data: apps }, { data: docs }] = await Promise.all([
+      supabase.from('ppdb_applicants').select('*').eq('school_id', sid).order('id', { ascending: false }),
+      supabase.from('ppdb_documents').select('*').eq('school_id', sid),
+    ]);
+    const appList = apps || [];
+    const docMap = {};
+    (docs || []).forEach(function (d) {
+      if (!docMap[d.applicant_id]) docMap[d.applicant_id] = [];
+      docMap[d.applicant_id].push(d);
+    });
     body.innerHTML =
-      '<div class="d-flex justify-content-between align-items-center mb-3"><div class="small text-muted">Total pendaftar: <strong>' + (apps || []).length + '</strong></div>' +
-      '<button id="btnExportPpdbCsv" class="btn btn-outline-primary btn-sm"><i class="bi bi-download me-1"></i>Export CSV</button></div>' +
-      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover small mb-0"><thead class="table-light"><tr><th>No. Reg</th><th>Nama</th><th>NISN</th><th>Jalur</th><th>Status</th></tr></thead><tbody>' +
-      ((apps && apps.length) ? apps.map(function (a) {
-        return '<tr><td class="fw-semibold">' + escapeHtml(a.registration_number) + '</td><td>' + escapeHtml(a.full_name) + '</td><td>' + escapeHtml(a.nisn) + '</td><td>' + escapeHtml(a.track) + '</td><td><select data-ppdb-id="' + a.id + '" class="form-select form-select-sm">' + PPDB_STATUSES.map(function (st) { return '<option' + (a.status === st ? ' selected' : '') + '>' + st + '</option>'; }).join('') + '</select></td></tr>';
-      }).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Belum ada pendaftar PPDB.</td></tr>') +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+      '<div class="d-flex flex-wrap align-items-center gap-2">' +
+      '<div class="input-group input-group-sm" style="width:260px"><span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span><input id="adminPpdbSearch" type="search" class="form-control border-start-0" placeholder="Cari nama / NISN / no. reg..."></div>' +
+      '<div class="small text-muted">Total pendaftar: <strong>' + appList.length + '</strong></div></div>' +
+      '<button id="btnExportPpdbExcel" class="btn btn-outline-success btn-sm fw-semibold"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button></div>' +
+      '<div id="ppdbDocViewerBox" class="d-none alert alert-light border shadow-sm small mb-3"></div>' +
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table id="adminPpdbTable" class="table table-hover align-middle small mb-0"><thead class="table-light"><tr><th>No. Reg</th><th>Nama</th><th>NISN</th><th>Jalur</th><th>Berkas</th><th>Status</th></tr></thead><tbody>' +
+      (appList.length ? appList.map(function (a) {
+        const aDocs = docMap[a.id] || [];
+        const docBtn = aDocs.length
+          ? '<button type="button" data-view-ppdb-docs="' + a.id + '" class="btn btn-outline-info btn-sm py-0 text-nowrap"><i class="bi bi-paperclip me-1"></i>Lihat (' + aDocs.length + ')</button>'
+          : '<span class="text-muted">-</span>';
+        return '<tr data-search-row="' + escapeHtml((a.registration_number + ' ' + a.full_name + ' ' + a.nisn + ' ' + (a.track || '')).toLowerCase()) + '"><td class="fw-semibold font-monospace">' + escapeHtml(a.registration_number) + '</td><td>' + escapeHtml(a.full_name) + '<div class="text-muted" style="font-size:11px">' + escapeHtml(a.origin_school || '') + '</div></td><td class="tabular-nums">' + escapeHtml(a.nisn) + '</td><td>' + escapeHtml(a.track) + '</td><td>' + docBtn + '</td><td><select data-ppdb-id="' + a.id + '" class="form-select form-select-sm" style="min-width:170px">' + PPDB_STATUSES.map(function (st) { return '<option' + (a.status === st ? ' selected' : '') + '>' + st + '</option>'; }).join('') + '</select></td></tr>';
+      }).join('') : '<tr><td colspan="6" class="text-center text-muted py-4">Belum ada pendaftar PPDB.</td></tr>') +
       '</tbody></table></div></div>';
+
+    document.getElementById('adminPpdbSearch')?.addEventListener('input', function (e) {
+      const q = String(e.target.value || '').trim().toLowerCase();
+      body.querySelectorAll('#adminPpdbTable tbody tr[data-search-row]').forEach(function (tr) {
+        tr.classList.toggle('d-none', Boolean(q) && !tr.getAttribute('data-search-row').includes(q));
+      });
+    });
+
+    body.querySelectorAll('[data-view-ppdb-docs]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const appId = btn.getAttribute('data-view-ppdb-docs');
+        const listDocs = docMap[appId] || [];
+        const viewer = document.getElementById('ppdbDocViewerBox');
+        if (!viewer || !listDocs.length) return;
+        viewer.classList.remove('d-none');
+        viewer.innerHTML = '<div class="text-muted">Membuat tautan berkas aman...</div>';
+        const links = [];
+        for (const d of listDocs) {
+          try {
+            const signed = await getAuthorizedPpdbSignedUrl(d.storage_path);
+            links.push('<a href="' + escapeHtml(signed) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary rounded-pill me-2 mb-1"><i class="bi bi-file-earmark-arrow-down me-1"></i>' + escapeHtml(d.original_name || d.doc_type) + '</a>');
+          } catch (err) {
+            links.push('<span class="text-danger me-2">' + escapeHtml(d.original_name || d.doc_type) + ' (gagal: ' + escapeHtml(err.message) + ')</span>');
+          }
+        }
+        viewer.innerHTML = '<div class="d-flex justify-content-between align-items-start gap-2"><div><div class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-1"></i>Berkas Pendaftar (Tautan sementara aman)</div>' + links.join('') + '</div><button type="button" class="btn-close btn-sm" aria-label="Tutup" id="closePpdbDocViewer"></button></div>';
+        document.getElementById('closePpdbDocViewer')?.addEventListener('click', function () { viewer.classList.add('d-none'); });
+      });
+    });
+
     body.querySelectorAll('[data-ppdb-id]').forEach(function (sel) {
       sel.addEventListener('change', async function () {
         const { error } = await supabase.from('ppdb_applicants').update({ status: sel.value }).eq('id', sel.getAttribute('data-ppdb-id'));
@@ -682,9 +839,73 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         showToast('Status pendaftar diperbarui.', 'success');
       });
     });
-    document.getElementById('btnExportPpdbCsv')?.addEventListener('click', function () {
-      const csv = toCsv(['NoReg', 'Nama', 'NISN', 'AsalSekolah', 'Jalur', 'Status'], (apps || []).map(function (a) { return [a.registration_number, a.full_name, a.nisn, a.origin_school, a.track, a.status]; }));
-      downloadTextFile('laporan_ppdb.csv', csv, 'text/csv;charset=utf-8');
+    document.getElementById('btnExportPpdbExcel')?.addEventListener('click', function () {
+      const fmt = exportToExcelOrCsv(
+        'laporan_ppdb_' + new Date().toISOString().slice(0, 10),
+        'PPDB',
+        ['No. Reg', 'Nama', 'NISN', 'Asal Sekolah', 'Jalur', 'Rata-rata', 'Orang Tua', 'No. HP', 'Status'],
+        appList.map(function (a) { return [a.registration_number, a.full_name, a.nisn, a.origin_school, a.track, a.average_score, a.parent_name, a.phone, a.status]; })
+      );
+      showToast('Laporan PPDB diekspor ke .' + fmt, 'success');
+    });
+    return;
+  }
+
+  // 5B. PESAN MASUK (CONTACT MESSAGES)
+  if (mod === 'pesan') {
+    const { data: msgs, error: msgErr } = await supabase.from('contact_messages').select('*').eq('school_id', sid).order('created_at', { ascending: false });
+    if (msgErr) {
+      body.innerHTML = '<div class="alert alert-warning rounded-3 small"><strong>Tabel Pesan Masuk belum tersedia di Supabase.</strong> Jalankan file <code>supabase/upgrade_features_v2.sql</code> di Supabase → SQL Editor untuk mengaktifkan fitur pesan dari halaman Kontak.</div>';
+      return;
+    }
+    const listMsgs = msgs || [];
+    body.innerHTML =
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">' +
+      '<div class="small text-muted">Total pesan masuk: <strong>' + listMsgs.length + '</strong></div>' +
+      '<button type="button" id="btnExportMsgs" class="btn btn-outline-success btn-sm fw-semibold"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button></div>' +
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr><th>Status</th><th>Tanggal</th><th>Pengirim</th><th>Perihal &amp; Pesan</th><th class="text-end">Aksi</th></tr></thead><tbody>' +
+      (listMsgs.length ? listMsgs.map(function (m) {
+        return '<tr class="' + (m.is_read ? '' : 'table-warning') + '">' +
+          '<td>' + (m.is_read ? '<span class="badge bg-secondary-subtle text-secondary">Dibaca</span>' : '<span class="badge bg-danger">Baru</span>') + '</td>' +
+          '<td class="text-nowrap">' + escapeHtml(formatDateId(m.created_at)) + '</td>' +
+          '<td><div class="fw-semibold">' + escapeHtml(m.sender_name) + '</div><div class="text-muted" style="font-size:11px">' + escapeHtml(m.sender_contact) + '</div></td>' +
+          '<td style="max-width:360px"><div class="fw-semibold">' + escapeHtml(m.subject) + '</div><div class="text-muted" style="white-space:pre-line">' + escapeHtml(m.message) + '</div></td>' +
+          '<td class="text-end text-nowrap">' +
+          '<button type="button" data-toggle-msg="' + m.id + '" data-msg-read="' + (m.is_read ? '1' : '0') + '" class="btn btn-outline-primary btn-sm py-0 me-1">' + (m.is_read ? 'Tandai Baru' : 'Tandai Dibaca') + '</button>' +
+          '<button type="button" data-del-msg="' + m.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
+      }).join('') : '<tr><td colspan="5" class="text-center text-muted py-4">Belum ada pesan masuk dari pengunjung.</td></tr>') +
+      '</tbody></table></div></div>';
+
+    document.getElementById('btnExportMsgs')?.addEventListener('click', function () {
+      const fmt = exportToExcelOrCsv(
+        'pesan_masuk_' + new Date().toISOString().slice(0, 10),
+        'Pesan',
+        ['Tanggal', 'Nama', 'Kontak', 'Perihal', 'Pesan', 'Status'],
+        listMsgs.map(function (m) { return [formatDateId(m.created_at), m.sender_name, m.sender_contact, m.subject, m.message, m.is_read ? 'Dibaca' : 'Baru']; })
+      );
+      showToast('Pesan masuk diekspor ke .' + fmt, 'success');
+    });
+    body.querySelectorAll('[data-toggle-msg]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const nextRead = btn.getAttribute('data-msg-read') !== '1';
+        const { error } = await supabase.from('contact_messages').update({ is_read: nextRead }).eq('id', btn.getAttribute('data-toggle-msg'));
+        if (error) return showToast('Gagal memperbarui pesan: ' + error.message, 'danger');
+        renderAdminModule(body, 'pesan', data, profile, onRefreshData, null, onExitToPublic);
+      });
+    });
+    body.querySelectorAll('[data-del-msg]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        const ok = await confirmActionModal({
+          title: 'Hapus Pesan Masuk',
+          message: 'Apakah Anda yakin ingin menghapus pesan ini?',
+          confirmLabel: 'Ya, Hapus',
+        });
+        if (!ok) return;
+        const { error } = await supabase.from('contact_messages').delete().eq('id', btn.getAttribute('data-del-msg'));
+        if (error) return showToast('Gagal menghapus pesan: ' + error.message, 'danger');
+        showToast('Pesan dihapus.', 'success');
+        renderAdminModule(body, 'pesan', data, profile, onRefreshData, null, onExitToPublic);
+      });
     });
     return;
   }
@@ -839,21 +1060,17 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       '<button type="submit" class="btn btn-primary btn-sm fw-semibold px-4">' + (initialEdit ? 'Simpan Perubahan' : 'Simpan Data') + '</button>' +
       (initialEdit ? '<button type="button" id="btnCancelCrudEdit2" class="btn btn-outline-secondary btn-sm">Batal</button>' : '') +
       '</div></div></form>' +
-      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle small mb-0"><thead class="table-light"><tr>' +
+      '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">' +
+      '<div class="d-flex flex-wrap align-items-center gap-2">' +
+      '<div class="input-group input-group-sm" style="width:260px"><span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span><input id="crudTableSearch" type="search" class="form-control border-start-0" placeholder="Cari data ' + escapeHtml(cfg.title.toLowerCase()) + '..."></div>' +
+      '<span class="small text-muted" id="crudCountLabel">Total: <strong>' + list.length + '</strong> data</span></div>' +
+      '<button type="button" id="btnExportCrudExcel" class="btn btn-outline-success btn-sm fw-semibold"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</button>' +
+      '</div>' +
+      '<div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table id="crudDataTable" class="table table-hover align-middle small mb-0"><thead class="table-light"><tr>' +
       (cfg.showPhotoThumb ? '<th style="width:60px">Foto</th>' : '') +
-      cfg.cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '<th class="text-end">Aksi</th></tr></thead><tbody>' +
-      (list.length ? list.map(function (r) {
-        const pi = cfg.showPhotoThumb ? parseImageWithPos(r[cfg.imageField || 'photo_url']) : null;
-        const thumbCell = cfg.showPhotoThumb
-          ? '<td>' + (pi && pi.url
-              ? '<img src="' + escapeHtml(pi.url) + '" alt="' + escapeHtml(r.name || '') + '" class="crud-photo-thumb" style="' + imageFrameStyle(pi) + '">'
-              : '<span class="crud-photo-fallback">' + escapeHtml(getInitials(r.name)) + '</span>') + '</td>'
-          : '';
-        return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + thumbCell + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
-          '<td class="text-end text-nowrap">' +
-          '<button type="button" data-edit-id="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
-          '<button type="button" data-del-id="' + r.id + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
-      }).join('') : '<tr><td colspan="' + (cfg.cols.length + (cfg.showPhotoThumb ? 2 : 1)) + '" class="text-center text-muted py-4">Belum ada data.</td></tr>') + '</tbody></table></div></div>';
+      cfg.cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '<th class="text-end">Aksi</th></tr></thead><tbody id="crudTableBody">' +
+      (list.length ? '' : '<tr><td colspan="' + (cfg.cols.length + (cfg.showPhotoThumb ? 2 : 1)) + '" class="text-center text-muted py-4">Belum ada data.</td></tr>') + '</tbody></table></div>' +
+      '<div id="crudPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top bg-light small d-none"></div></div>';
 
     const cancelCrud = function () {
       if (crudLocalPreviewUrl) URL.revokeObjectURL(crudLocalPreviewUrl);
@@ -1186,23 +1403,124 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
     });
 
-    body.querySelectorAll('[data-edit-id]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        renderAdminModule(body, mod, data, profile, onRefreshData, { id: btn.getAttribute('data-edit-id') }, onExitToPublic);
-        body.scrollTo?.({ top: 0, behavior: 'smooth' });
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Pagination + Search + Excel Export for Generic CRUD tables
+    const CRUD_PAGE_SIZE = 20;
+    let crudPage = 1;
+    let crudQuery = '';
+    const crudTbody = document.getElementById('crudTableBody');
+    const crudPager = document.getElementById('crudPaginationBar');
+    const crudCountLabel = document.getElementById('crudCountLabel');
+
+    function getFilteredCrudRows() {
+      if (!crudQuery) return list;
+      return list.filter(function (r) {
+        return cfg.cols.some(function (c) {
+          return String(r[c] ?? '').toLowerCase().includes(crudQuery);
+        }) || String(r.name || r.title || '').toLowerCase().includes(crudQuery);
       });
+    }
+
+    function bindCrudRowActions() {
+      crudTbody?.querySelectorAll('[data-edit-id]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          renderAdminModule(body, mod, data, profile, onRefreshData, { id: btn.getAttribute('data-edit-id') }, onExitToPublic);
+          body.scrollTo?.({ top: 0, behavior: 'smooth' });
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+
+      crudTbody?.querySelectorAll('[data-del-id]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          const rowLabel = btn.getAttribute('data-del-label') || ('data #' + btn.getAttribute('data-del-id'));
+          const ok = await confirmActionModal({
+            title: 'Hapus ' + cfg.title,
+            message: 'Apakah Anda yakin ingin menghapus "' + rowLabel + '"? Tindakan ini tidak dapat dibatalkan.',
+            confirmLabel: 'Ya, Hapus',
+          });
+          if (!ok) return;
+          const { error } = await supabase.from(cfg.table).delete().eq('id', btn.getAttribute('data-del-id'));
+          if (error) return showToast('Gagal menghapus: ' + error.message, 'danger');
+          await logAudit(profile, 'DELETE', cfg.title, 'Menghapus ' + rowLabel);
+          showToast('Data berhasil dihapus.', 'success');
+          const fresh = await onRefreshData();
+          if (fresh) Object.assign(data, fresh);
+          renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
+        });
+      });
+    }
+
+    function renderCrudTablePage() {
+      if (!crudTbody) return;
+      const filtered = getFilteredCrudRows();
+      const totalPages = Math.max(1, Math.ceil(filtered.length / CRUD_PAGE_SIZE));
+      if (crudPage > totalPages) crudPage = totalPages;
+      const startIdx = (crudPage - 1) * CRUD_PAGE_SIZE;
+      const slice = filtered.slice(startIdx, startIdx + CRUD_PAGE_SIZE);
+      if (crudCountLabel) {
+        crudCountLabel.innerHTML = 'Menampilkan <strong>' + filtered.length + '</strong> dari <strong>' + list.length + '</strong> data';
+      }
+      if (!slice.length) {
+        crudTbody.innerHTML = '<tr><td colspan="' + (cfg.cols.length + (cfg.showPhotoThumb ? 2 : 1)) + '" class="text-center text-muted py-4">' + (crudQuery ? 'Tidak ada data yang cocok dengan pencarian.' : 'Belum ada data.') + '</td></tr>';
+      } else {
+        crudTbody.innerHTML = slice.map(function (r) {
+          const pi = cfg.showPhotoThumb ? parseImageWithPos(r[cfg.imageField || 'photo_url']) : null;
+          const thumbCell = cfg.showPhotoThumb
+            ? '<td>' + (pi && pi.url
+                ? '<img src="' + escapeHtml(pi.url) + '" alt="' + escapeHtml(r.name || '') + '" class="crud-photo-thumb" style="' + imageFrameStyle(pi) + '">'
+                : '<span class="crud-photo-fallback">' + escapeHtml(getInitials(r.name)) + '</span>') + '</td>'
+            : '';
+          const delLabel = r.name || r.title || r.label || ('ID #' + r.id);
+          return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + thumbCell + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
+            '<td class="text-end text-nowrap">' +
+            '<button type="button" data-edit-id="' + r.id + '" class="btn btn-outline-primary btn-sm py-0 me-1"><i class="bi bi-pencil me-1"></i>Edit</button>' +
+            '<button type="button" data-del-id="' + r.id + '" data-del-label="' + escapeHtml(delLabel) + '" class="btn btn-outline-danger btn-sm py-0">Hapus</button></td></tr>';
+        }).join('');
+      }
+      bindCrudRowActions();
+
+      if (crudPager) {
+        if (filtered.length > CRUD_PAGE_SIZE) {
+          crudPager.classList.remove('d-none');
+          crudPager.innerHTML =
+            '<span class="text-muted">Halaman <strong>' + crudPage + '</strong> dari <strong>' + totalPages + '</strong></span>' +
+            '<div class="btn-group btn-group-sm">' +
+            '<button type="button" id="crudPrevPage" class="btn btn-outline-secondary"' + (crudPage <= 1 ? ' disabled' : '') + '><i class="bi bi-chevron-left"></i> Sebelumnya</button>' +
+            '<button type="button" id="crudNextPage" class="btn btn-outline-secondary"' + (crudPage >= totalPages ? ' disabled' : '') + '>Berikutnya <i class="bi bi-chevron-right"></i></button>' +
+            '</div>';
+          document.getElementById('crudPrevPage')?.addEventListener('click', function () {
+            if (crudPage > 1) { crudPage--; renderCrudTablePage(); }
+          });
+          document.getElementById('crudNextPage')?.addEventListener('click', function () {
+            if (crudPage < totalPages) { crudPage++; renderCrudTablePage(); }
+          });
+        } else {
+          crudPager.classList.add('d-none');
+        }
+      }
+    }
+
+    document.getElementById('crudTableSearch')?.addEventListener('input', function (e) {
+      crudQuery = String(e.target.value || '').trim().toLowerCase();
+      crudPage = 1;
+      renderCrudTablePage();
     });
 
-    body.querySelectorAll('[data-del-id]').forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        const { error } = await supabase.from(cfg.table).delete().eq('id', btn.getAttribute('data-del-id'));
-        if (error) return showToast('Gagal menghapus: ' + error.message, 'danger');
-        showToast('Data berhasil dihapus.', 'success');
-        const fresh = await onRefreshData();
-        if (fresh) Object.assign(data, fresh);
-        renderAdminModule(body, mod, data, profile, onRefreshData, null, onExitToPublic);
+    document.getElementById('btnExportCrudExcel')?.addEventListener('click', function () {
+      const filtered = getFilteredCrudRows();
+      const exportFields = cfg.fields.filter(function (f) { return f.type !== 'textarea' || cfg.cols.indexOf(f.name) !== -1; });
+      const headers = exportFields.map(function (f) { return f.label; });
+      const rowsData = filtered.map(function (r) {
+        return exportFields.map(function (f) { return r[f.name] ?? ''; });
       });
+      const fmt = exportToExcelOrCsv(
+        'export_' + mod + '_' + new Date().toISOString().slice(0, 10),
+        cfg.title,
+        headers,
+        rowsData
+      );
+      showToast(cfg.title + ' diekspor ke .' + fmt, 'success');
     });
+
+    renderCrudTablePage();
   }
 }

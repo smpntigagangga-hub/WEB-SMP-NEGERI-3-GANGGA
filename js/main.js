@@ -1,7 +1,8 @@
 import { fetchPortalBootstrap, splitDesktopMenus, renderPublicPage, bindPublicPageEvents } from './publicApp.js';
 import { renderAdminShell } from './adminApp.js';
 import { RBAC_MENUS, getActiveProfile, signInWithEmail } from './auth.js';
-import { escapeHtml, sanitizeUrl, showToast } from './uiHelpers.js';
+import { escapeHtml, sanitizeUrl, showToast, buildWhatsAppUrl } from './uiHelpers.js';
+import { initPwa, refreshPwaButtons } from './pwa.js';
 
 let portalData = null;
 let activeProfile = null;
@@ -157,11 +158,14 @@ function renderPublicLayout() {
     '<nav class="site-nav-strip d-none d-lg-block" aria-label="Navigasi Utama"><div class="container"><ul class="nav flex-nowrap align-items-center">' +
     primary.map(function (m) {
       const active = page === m.target_page;
-      return '<li class="nav-item"><a class="nav-link nav-link-modern ' + (active ? 'active' : '') + '" href="#' + escapeHtml(m.target_page) + '">' + escapeHtml(m.label) + '</a></li>';
+      return '<li class="nav-item"><a class="nav-link nav-link-modern ' + (active ? 'active' : '') + '"' + (active ? ' aria-current="page"' : '') + ' href="#' + escapeHtml(m.target_page) + '">' + escapeHtml(m.label) + '</a></li>';
     }).join('') +
     (overflow.length
       ? '<li class="nav-item dropdown ms-auto"><a class="nav-link nav-link-modern dropdown-toggle" data-bs-toggle="dropdown" href="#">Lainnya</a><ul class="dropdown-menu dropdown-menu-end dropdown-menu-modern">' +
-        overflow.map(function (m) { return '<li><a class="dropdown-item" href="#' + escapeHtml(m.target_page) + '">' + escapeHtml(m.label) + '</a></li>'; }).join('') + '</ul></li>'
+        overflow.map(function (m) {
+          const active = page === m.target_page;
+          return '<li><a class="dropdown-item ' + (active ? 'active' : '') + '"' + (active ? ' aria-current="page"' : '') + ' href="#' + escapeHtml(m.target_page) + '">' + escapeHtml(m.label) + '</a></li>';
+        }).join('') + '</ul></li>'
       : '') +
     '</ul></div></nav></header>' +
 
@@ -184,11 +188,32 @@ function renderPublicLayout() {
     '<div class="small d-flex gap-2 mb-2"><i class="bi bi-geo-alt-fill flex-shrink-0 mt-1" style="color:#fbbf24"></i><span>' + escapeHtml(s.address || '-') + '</span></div>' +
     (hasVal(s.phone) ? '<div class="small d-flex gap-2 mb-2"><i class="bi bi-telephone-fill flex-shrink-0" style="color:#5eead4"></i><span>' + escapeHtml(s.phone) + '</span></div>' : '') +
     (hasVal(s.email) ? '<div class="small d-flex gap-2 mb-2"><i class="bi bi-envelope-fill flex-shrink-0" style="color:#7dd3fc"></i><span>' + escapeHtml(s.email) + '</span></div>' : '') +
-    (hasVal(s.website) ? '<div class="small d-flex gap-2"><i class="bi bi-globe2 flex-shrink-0" style="color:#a5b4fc"></i><span>' + escapeHtml(s.website) + '</span></div>' : '') +
+    (hasVal(s.website) ? '<div class="small d-flex gap-2 mb-2"><i class="bi bi-globe2 flex-shrink-0" style="color:#a5b4fc"></i><span>' + escapeHtml(s.website) + '</span></div>' : '') +
+    (function () {
+      const waUrl = buildWhatsAppUrl(s.whatsapp_number || '', 'Halo ' + (s.name || 'SMP Negeri 3 Gangga') + ', saya ingin bertanya mengenai informasi sekolah.');
+      const socials = [
+        { url: sanitizeUrl(s.instagram_url), icon: 'bi-instagram', label: 'Instagram' },
+        { url: sanitizeUrl(s.youtube_url), icon: 'bi-youtube', label: 'YouTube' },
+        { url: sanitizeUrl(s.facebook_url), icon: 'bi-facebook', label: 'Facebook' },
+        { url: sanitizeUrl(s.tiktok_url), icon: 'bi-tiktok', label: 'TikTok' },
+      ].filter(function (x) { return Boolean(x.url); });
+      let html = '';
+      if (waUrl) {
+        html += '<a href="' + escapeHtml(waUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm rounded-pill px-3 mt-2 footer-wa-btn"><i class="bi bi-whatsapp me-1"></i>Chat WhatsApp Sekolah</a>';
+      }
+      if (socials.length) {
+        html += '<div class="d-flex flex-wrap gap-2 mt-3">' + socials.map(function (x) {
+          return '<a href="' + escapeHtml(x.url) + '" target="_blank" rel="noopener noreferrer" class="social-icon-btn" aria-label="' + escapeHtml(x.label) + '" title="' + escapeHtml(x.label) + '"><i class="bi ' + x.icon + '"></i></a>';
+        }).join('') + '</div>';
+      }
+      return html;
+    })() +
     '</div></div>' +
     '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small pt-3">' +
     '<span>&copy; ' + new Date().getFullYear() + ' ' + escapeHtml(s.name) + '. Hak cipta dilindungi.</span>' +
-    '<span class="text-white-50">Portal Informasi Resmi Sekolah</span></div></div></footer>';
+    '<div class="d-flex align-items-center gap-3">' +
+    '<button type="button" data-pwa-install-btn class="btn btn-sm btn-outline-light rounded-pill px-3 py-1 d-none" style="font-size:12px"><i class="bi bi-download me-1"></i>Pasang Aplikasi</button>' +
+    '<span class="text-white-50">Portal Informasi Resmi Sekolah</span></div></div></div></footer>';
 
   // Mobile Offcanvas Drawer contents
   const drawerBody = document.getElementById('mobileDrawerBody');
@@ -198,10 +223,11 @@ function renderPublicLayout() {
       '<div class="d-flex flex-column gap-1 mb-3">' +
       portalData.menus.map(function (m) {
         const active = page === m.target_page;
-        return '<a href="#' + escapeHtml(m.target_page) + '" data-close-drawer class="drawer-nav-link ' + (active ? 'active' : '') + '">' + escapeHtml(m.label) + '</a>';
+        return '<a href="#' + escapeHtml(m.target_page) + '" data-close-drawer class="drawer-nav-link ' + (active ? 'active' : '') + '"' + (active ? ' aria-current="page"' : '') + '>' + escapeHtml(m.label) + '</a>';
       }).join('') + '</div>' +
       '<div class="d-grid gap-2 pt-2 border-top">' +
       '<a href="#ppdb" data-close-drawer class="btn btn-cta-warm btn-sm rounded-pill py-2 fw-bold"><i class="bi bi-stars me-1"></i>Daftar PPDB Online</a>' +
+      '<button type="button" data-pwa-install-btn class="btn btn-outline-secondary btn-sm rounded-pill py-2 fw-semibold d-none"><i class="bi bi-download me-1"></i>Pasang Aplikasi</button>' +
       (activeProfile
         ? '<button id="mobileAdminBtn" class="btn btn-brand btn-sm rounded-pill py-2 fw-semibold"><i class="bi bi-speedometer2 me-1"></i>Dashboard Admin</button>'
         : '<button id="mobileLoginBtn" class="btn btn-outline-primary btn-sm rounded-pill py-2 fw-semibold"><i class="bi bi-box-arrow-in-right me-1"></i>Login Admin</button>') +
@@ -252,6 +278,7 @@ function renderPublicLayout() {
   bindPublicPageEvents(page, portalData);
   initScrollReveal();
   syncScrollUI();
+  refreshPwaButtons();
 }
 
 function openLoginModal() {
@@ -286,6 +313,7 @@ function renderApp(adminModule, editContext) {
 async function boot() {
   const root = document.getElementById('portal-root');
   setupScrollEffects();
+  initPwa();
   try {
     const [data, profile] = await Promise.all([fetchPortalBootstrap(), getActiveProfile()]);
     portalData = data;
@@ -315,7 +343,11 @@ async function boot() {
           if (inst) inst.hide();
           currentMode = 'admin';
           renderApp();
-          showToast('Berhasil masuk sebagai ' + (activeProfile.name || activeProfile.email), 'success');
+          if (activeProfile.unlinked) {
+            showToast('Akun Auth belum tertaut ke tabel users. Beberapa menu terbatas hingga Super Admin menautkan UID.', 'warning');
+          } else {
+            showToast('Berhasil masuk sebagai ' + (activeProfile.name || activeProfile.email), 'success');
+          }
         } catch (err) {
           if (errBox) {
             errBox.textContent = err.message || 'Email atau password salah.';
