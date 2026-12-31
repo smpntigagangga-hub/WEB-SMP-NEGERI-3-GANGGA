@@ -1,6 +1,6 @@
 import { supabase } from './supabaseClient.js';
 import { SUPABASE_CONFIG } from './config.js';
-import { escapeHtml, sanitizeUrl, formatDateId, getInitials, extractYoutubeId, DEFAULT_MENUS, showToast, parseImageWithPos } from './uiHelpers.js';
+import { escapeHtml, sanitizeUrl, formatDateId, getInitials, extractYoutubeId, DEFAULT_MENUS, showToast, parseImageWithPos, imageFrameStyle } from './uiHelpers.js';
 import { submitPpdbApplication } from './ppdb.js';
 
 async function safeSelect(table, builder) {
@@ -460,41 +460,37 @@ export function renderPublicPage(page, data, param, editCtx) {
   // GURU & TENDIK
   if (page === 'guru-tendik') {
     const teacherCards = data.teachers.map(function (t, i) {
-      const photo = sanitizeUrl(t.photo_url);
+      const pi = parseImageWithPos(t.photo_url);
+      const editBtn = itemEditChip('guru', t.id, 'Edit Foto / Data');
       return '<div class="col-6 col-md-4 col-lg-3 reveal reveal-delay-' + ((i % 4) + 1) + '">' +
-        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column">' +
+        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column text-center">' +
         '<div class="staff-photo-wrap">' +
-        (photo
-          ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(t.name) + '" loading="lazy" data-lightbox="' + escapeHtml(photo) + '" data-title="' + escapeHtml(t.name + ' — ' + (t.subject || 'Guru')) + '">'
+        (pi.url
+          ? '<img src="' + escapeHtml(pi.url) + '" alt="' + escapeHtml(t.name) + '" loading="lazy" style="' + imageFrameStyle(pi) + '" data-lightbox="' + escapeHtml(pi.url) + '" data-title="' + escapeHtml(t.name + (t.subject ? ' — ' + t.subject : '')) + '">'
           : '<div class="staff-avatar-fallback" aria-hidden="true">' + escapeHtml(getInitials(t.name)) + '</div>') +
         '</div>' +
-        '<div class="p-3 d-flex flex-column flex-grow-1">' +
+        '<div class="p-3 d-flex flex-column flex-grow-1 justify-content-center">' +
         '<div class="fw-bold text-dark small mb-1" style="line-height:1.35">' + escapeHtml(t.name) + '</div>' +
-        '<div class="small fw-semibold mb-1" style="color:var(--primary)">' + escapeHtml(t.subject || '-') + '</div>' +
-        ((t.nip || t.nuptk) ? '<div class="text-muted tabular-nums mb-2" style="font-size:11px">NIP/NUPTK: ' + escapeHtml(t.nip || t.nuptk) + '</div>' : '') +
-        '<div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center gap-1">' +
-        '<span class="staff-status-tag">' + escapeHtml(t.employment_status || 'Guru') + '</span>' +
-        itemEditChip('guru', t.id, 'Edit') +
-        '</div></div></div></div>';
+        '<div class="small fw-semibold" style="color:var(--primary)">' + escapeHtml(t.subject || '-') + '</div>' +
+        (editBtn ? '<div class="mt-2 pt-2 border-top d-flex justify-content-center">' + editBtn + '</div>' : '') +
+        '</div></div></div>';
     }).join('');
 
     const staffCards = data.staff.map(function (st, i) {
-      const photo = sanitizeUrl(st.photo_url);
+      const pi = parseImageWithPos(st.photo_url);
+      const editBtn = itemEditChip('tendik', st.id, 'Edit Foto / Data');
       return '<div class="col-6 col-md-4 col-lg-3 reveal reveal-delay-' + ((i % 4) + 1) + '">' +
-        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column">' +
+        '<div class="portal-card portal-card-hover overflow-hidden h-100 d-flex flex-column text-center">' +
         '<div class="staff-photo-wrap">' +
-        (photo
-          ? '<img src="' + escapeHtml(photo) + '" alt="' + escapeHtml(st.name) + '" loading="lazy" data-lightbox="' + escapeHtml(photo) + '" data-title="' + escapeHtml(st.name + ' — ' + (st.position || 'Tenaga Kependidikan')) + '">'
+        (pi.url
+          ? '<img src="' + escapeHtml(pi.url) + '" alt="' + escapeHtml(st.name) + '" loading="lazy" style="' + imageFrameStyle(pi) + '" data-lightbox="' + escapeHtml(pi.url) + '" data-title="' + escapeHtml(st.name + (st.position ? ' — ' + st.position : '')) + '">'
           : '<div class="staff-avatar-fallback tendik-tone" aria-hidden="true">' + escapeHtml(getInitials(st.name)) + '</div>') +
         '</div>' +
-        '<div class="p-3 d-flex flex-column flex-grow-1">' +
+        '<div class="p-3 d-flex flex-column flex-grow-1 justify-content-center">' +
         '<div class="fw-bold text-dark small mb-1" style="line-height:1.35">' + escapeHtml(st.name) + '</div>' +
-        '<div class="small fw-semibold mb-1" style="color:var(--secondary)">' + escapeHtml(st.position || '-') + '</div>' +
-        (st.unit ? '<div class="text-muted mb-2" style="font-size:11px">Unit: ' + escapeHtml(st.unit) + '</div>' : '') +
-        '<div class="mt-auto pt-2 border-top d-flex justify-content-between align-items-center gap-1">' +
-        '<span class="staff-status-tag">' + escapeHtml(st.employment_status || 'Tendik') + '</span>' +
-        itemEditChip('tendik', st.id, 'Edit') +
-        '</div></div></div></div>';
+        '<div class="small fw-semibold" style="color:var(--secondary)">' + escapeHtml(st.position || '-') + '</div>' +
+        (editBtn ? '<div class="mt-2 pt-2 border-top d-flex justify-content-center">' + editBtn + '</div>' : '') +
+        '</div></div></div>';
     }).join('');
 
     return pageHeading('Sumber Daya Pendidik', 'Guru & Tenaga Kependidikan', 'Direktori pendidik dan tenaga kependidikan ' + s.name, bannerEditBtn('guru', 'Kelola Guru')) +

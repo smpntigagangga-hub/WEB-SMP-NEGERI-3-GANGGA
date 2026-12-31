@@ -1099,6 +1099,27 @@ img {
   object-position: top center;
 }
 
+.staff-photo-studio {
+  background: linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
+  border: 1px solid rgba(29, 78, 216, 0.16);
+  border-radius: 1rem;
+}
+
+.staff-photo-stage {
+  width: 168px;
+  height: 200px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 575.98px) {
+  .staff-photo-stage {
+    width: 100%;
+    max-width: 240px;
+    height: 220px;
+    margin: 0 auto;
+  }
+}
+
 /* ==================== ADMIN LAYOUT (PRESERVED) ==================== */
 .admin-sidebar {
   width: 260px;

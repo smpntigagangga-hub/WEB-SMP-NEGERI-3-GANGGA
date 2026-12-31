@@ -3,7 +3,7 @@ import { SUPABASE_CONFIG } from './config.js';
 import { RBAC_MENUS, signOut } from './auth.js';
 import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
-import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, sanitizeUrl } from './uiHelpers.js';
+import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, imageFrameStyle, sanitizeUrl } from './uiHelpers.js';
 import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
 
 const ADMIN_MODULES = [
@@ -720,8 +720,19 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       const raw = initialEdit[f.name];
       if (raw === null || raw === undefined) return '';
       if (f.type === 'date') return String(raw).slice(0, 10);
+      if (cfg.showPhotoThumb && f.name === (cfg.imageField || 'photo_url')) return parseImageWithPos(raw).url;
       return String(raw);
     }
+
+    const initCrudPhoto = (cfg.hasImageUpload && cfg.showPhotoThumb)
+      ? parseImageWithPos(initialEdit ? initialEdit[cfg.imageField || 'photo_url'] : '')
+      : { url: '', x: 50, y: 20, fit: 'cover', zoom: 100 };
+    let crudPhotoState = {
+      x: initCrudPhoto.url ? initCrudPhoto.x : 50,
+      y: initCrudPhoto.url ? initCrudPhoto.y : 20,
+      fit: initCrudPhoto.fit || 'cover',
+      zoom: initCrudPhoto.zoom || 100,
+    };
 
     const importCfg = IMPORT_CONFIGS[mod] || null;
     const importCardHtml = importCfg ? (
@@ -779,19 +790,35 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       }).join('') +
       (cfg.hasImageUpload
         ? (cfg.showPhotoThumb
-          ? '<div class="col-12"><div class="d-flex flex-wrap align-items-center gap-3 p-3 rounded-3 border bg-light bg-opacity-50">' +
-            '<div class="crud-photo-preview-box" id="crudPhotoPreviewBox">' +
-            (initialEdit && sanitizeUrl(initialEdit[cfg.imageField || 'photo_url'])
-              ? '<img src="' + escapeHtml(sanitizeUrl(initialEdit[cfg.imageField || 'photo_url'])) + '" alt="Pratinjau foto" id="crudPhotoPreviewImg">'
-              : '<i class="bi bi-person-bounding-box fs-3 text-muted" id="crudPhotoPreviewIcon"></i>') +
+          ? '<div class="col-12"><div class="staff-photo-studio p-3 p-md-4">' +
+            '<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">' +
+            '<div><div class="fw-bold small text-dark"><i class="bi bi-crop text-primary me-1"></i>Unggah &amp; Edit Posisi Foto</div>' +
+            '<div class="text-muted" style="font-size:12px">Seret atau klik foto untuk memusatkan wajah, atur zoom, lalu simpan agar tampilan di web publik pas.</div></div>' +
+            '<div class="d-flex gap-2 flex-shrink-0">' +
+            '<button type="button" id="btnResetCrudPhotoPos" class="btn btn-outline-secondary btn-sm py-1 text-nowrap"><i class="bi bi-arrow-counterclockwise me-1"></i>Reset</button>' +
+            '<button type="button" id="btnClearCrudPhoto" class="btn btn-outline-danger btn-sm py-1 text-nowrap' + (initCrudPhoto.url ? '' : ' d-none') + '"><i class="bi bi-trash me-1"></i>Hapus Foto</button>' +
+            '</div></div>' +
+            '<div class="d-flex flex-column flex-sm-row align-items-sm-start gap-3 gap-md-4">' +
+            '<div class="img-pos-stage staff-photo-stage" id="crudPhotoStage">' +
+            '<img id="crudPhotoPreviewImg" src="" alt="Pratinjau foto" class="d-none">' +
+            '<div id="crudPhotoEmptyHint" class="h-100 d-flex flex-column align-items-center justify-content-center text-muted small p-3 text-center"><i class="bi bi-person-bounding-box fs-2 mb-1 opacity-50"></i><span>Belum ada foto</span></div>' +
+            '<div id="crudPhotoMarker" class="img-pos-marker d-none"></div>' +
             '</div>' +
-            '<div class="flex-grow-1" style="min-width:220px">' +
-            '<label class="form-label small fw-semibold mb-1">Unggah Foto (JPG / PNG / WEBP, maks. 5 MB)</label>' +
-            '<input name="upload_file" id="crudPhotoFileInput" type="file" accept="image/*" class="form-control form-control-sm">' +
-            '<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-1">' +
-            '<div class="text-muted" style="font-size:11.5px">Foto otomatis tersimpan ke Supabase Storage &amp; tampil di halaman publik Guru &amp; Tendik.</div>' +
-            '<button type="button" id="btnClearCrudPhoto" class="btn btn-outline-secondary btn-sm py-0' + (initialEdit && initialEdit[cfg.imageField || 'photo_url'] ? '' : ' d-none') + '">Hapus Foto</button>' +
-            '</div></div></div></div>'
+            '<div class="flex-grow-1 w-100"><div class="row g-2 g-md-3">' +
+            '<div class="col-12"><label class="form-label small fw-semibold mb-1">Pilih File Foto (JPG / PNG / WEBP, maks. 5 MB)</label>' +
+            '<input name="upload_file" id="crudPhotoFileInput" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
+            '<div class="col-sm-6"><label class="form-label small fw-semibold mb-1">Mode Bingkai</label>' +
+            '<select id="crudPhotoFitSelect" class="form-select form-select-sm">' +
+            '<option value="cover"' + (crudPhotoState.fit === 'cover' ? ' selected' : '') + '>Penuhi Bingkai (Cover)</option>' +
+            '<option value="contain"' + (crudPhotoState.fit === 'contain' ? ' selected' : '') + '>Tampilkan Utuh (Contain)</option>' +
+            '</select></div>' +
+            '<div class="col-sm-6"><label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Zoom / Perbesar</span><span class="text-primary tabular-nums" id="crudPhotoZoomVal">' + crudPhotoState.zoom + '%</span></label>' +
+            '<input id="crudPhotoZoomRange" type="range" min="100" max="220" step="5" value="' + crudPhotoState.zoom + '" class="form-range"></div>' +
+            '<div class="col-6"><label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Horizontal (X)</span><span class="tabular-nums" id="crudPhotoXVal">' + crudPhotoState.x + '%</span></label>' +
+            '<input id="crudPhotoXRange" type="range" min="0" max="100" value="' + crudPhotoState.x + '" class="form-range"></div>' +
+            '<div class="col-6"><label class="form-label small fw-semibold mb-1 d-flex justify-content-between"><span>Vertikal (Y)</span><span class="tabular-nums" id="crudPhotoYVal">' + crudPhotoState.y + '%</span></label>' +
+            '<input id="crudPhotoYRange" type="range" min="0" max="100" value="' + crudPhotoState.y + '" class="form-range"></div>' +
+            '</div></div></div></div></div>'
           : '<div class="col-12"><label class="form-label small fw-semibold">Atau Upload File Gambar ke Bucket public-media</label><input name="upload_file" type="file" accept="image/*" class="form-control form-control-sm"></div>')
         : '') +
       '<div class="col-12 d-flex gap-2">' +
@@ -802,10 +829,10 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
       (cfg.showPhotoThumb ? '<th style="width:60px">Foto</th>' : '') +
       cfg.cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '<th class="text-end">Aksi</th></tr></thead><tbody>' +
       (list.length ? list.map(function (r) {
-        const thumbUrl = cfg.showPhotoThumb ? sanitizeUrl(r[cfg.imageField || 'photo_url']) : '';
+        const pi = cfg.showPhotoThumb ? parseImageWithPos(r[cfg.imageField || 'photo_url']) : null;
         const thumbCell = cfg.showPhotoThumb
-          ? '<td>' + (thumbUrl
-              ? '<img src="' + escapeHtml(thumbUrl) + '" alt="' + escapeHtml(r.name || '') + '" class="crud-photo-thumb">'
+          ? '<td>' + (pi && pi.url
+              ? '<img src="' + escapeHtml(pi.url) + '" alt="' + escapeHtml(r.name || '') + '" class="crud-photo-thumb" style="' + imageFrameStyle(pi) + '">'
               : '<span class="crud-photo-fallback">' + escapeHtml(getInitials(r.name)) + '</span>') + '</td>'
           : '';
         return '<tr' + (editingId === r.id ? ' class="table-primary"' : '') + '>' + thumbCell + cfg.cols.map(function (c) { return '<td>' + escapeHtml(r[c] ?? '-') + '</td>'; }).join('') +
@@ -821,39 +848,118 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
     document.getElementById('btnCancelCrudEdit')?.addEventListener('click', cancelCrud);
     document.getElementById('btnCancelCrudEdit2')?.addEventListener('click', cancelCrud);
 
-    // Live photo preview for guru & tendik
+    // Interactive Edit Foto Studio for guru & tendik
     let crudLocalPreviewUrl = '';
     if (cfg.hasImageUpload && cfg.showPhotoThumb) {
       const imgFieldName = cfg.imageField || 'photo_url';
       const photoUrlInput = document.querySelector('#formCrud [name="' + imgFieldName + '"]');
       const photoFileEl = document.getElementById('crudPhotoFileInput');
-      const previewBox = document.getElementById('crudPhotoPreviewBox');
+      const stage = document.getElementById('crudPhotoStage');
+      const previewImg = document.getElementById('crudPhotoPreviewImg');
+      const emptyHint = document.getElementById('crudPhotoEmptyHint');
+      const marker = document.getElementById('crudPhotoMarker');
       const clearBtn = document.getElementById('btnClearCrudPhoto');
+      const resetPosBtn = document.getElementById('btnResetCrudPhotoPos');
+      const fitSel = document.getElementById('crudPhotoFitSelect');
+      const zoomRange = document.getElementById('crudPhotoZoomRange');
+      const xRange = document.getElementById('crudPhotoXRange');
+      const yRange = document.getElementById('crudPhotoYRange');
 
-      const syncCrudPhotoPreview = function () {
-        if (!previewBox) return;
-        const src = crudLocalPreviewUrl || sanitizeUrl(photoUrlInput ? photoUrlInput.value : '');
-        if (src) {
-          previewBox.innerHTML = '<img src="' + escapeHtml(src) + '" alt="Pratinjau foto">';
+      const getCrudPhotoSrc = function () {
+        if (crudLocalPreviewUrl) return crudLocalPreviewUrl;
+        return sanitizeUrl(String(photoUrlInput ? photoUrlInput.value : '').split('#imgpos=')[0].trim());
+      };
+
+      const syncCrudPhotoStudio = function () {
+        const src = getCrudPhotoSrc();
+        const zoomValEl = document.getElementById('crudPhotoZoomVal');
+        const xValEl = document.getElementById('crudPhotoXVal');
+        const yValEl = document.getElementById('crudPhotoYVal');
+        if (zoomValEl) zoomValEl.textContent = crudPhotoState.zoom + '%';
+        if (xValEl) xValEl.textContent = crudPhotoState.x + '%';
+        if (yValEl) yValEl.textContent = crudPhotoState.y + '%';
+        if (zoomRange) zoomRange.value = String(crudPhotoState.zoom);
+        if (xRange) xRange.value = String(crudPhotoState.x);
+        if (yRange) yRange.value = String(crudPhotoState.y);
+        if (fitSel) fitSel.value = crudPhotoState.fit;
+
+        if (src && previewImg) {
+          if (previewImg.getAttribute('src') !== src) previewImg.setAttribute('src', src);
+          previewImg.classList.remove('d-none');
+          emptyHint?.classList.add('d-none');
+          previewImg.style.objectFit = crudPhotoState.fit;
+          previewImg.style.objectPosition = crudPhotoState.x + '% ' + crudPhotoState.y + '%';
+          if (crudPhotoState.zoom > 100) {
+            previewImg.style.transform = 'scale(' + (crudPhotoState.zoom / 100).toFixed(2) + ')';
+            previewImg.style.transformOrigin = crudPhotoState.x + '% ' + crudPhotoState.y + '%';
+          } else {
+            previewImg.style.transform = '';
+            previewImg.style.transformOrigin = '';
+          }
+          marker?.classList.remove('d-none');
+          if (marker) {
+            marker.style.left = crudPhotoState.x + '%';
+            marker.style.top = crudPhotoState.y + '%';
+          }
           clearBtn?.classList.remove('d-none');
         } else {
-          previewBox.innerHTML = '<i class="bi bi-person-bounding-box fs-3 text-muted"></i>';
+          previewImg?.classList.add('d-none');
+          emptyHint?.classList.remove('d-none');
+          marker?.classList.add('d-none');
           clearBtn?.classList.add('d-none');
         }
       };
-      photoUrlInput?.addEventListener('input', syncCrudPhotoPreview);
+
+      let draggingCrud = false;
+      const setCrudFocal = function (clientX, clientY) {
+        if (!getCrudPhotoSrc() || !stage) return;
+        const rect = stage.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        crudPhotoState.x = Math.round(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+        crudPhotoState.y = Math.round(Math.min(100, Math.max(0, ((clientY - rect.top) / rect.height) * 100)));
+        syncCrudPhotoStudio();
+      };
+      stage?.addEventListener('pointerdown', function (e) {
+        if (!getCrudPhotoSrc()) return;
+        draggingCrud = true;
+        stage.setPointerCapture?.(e.pointerId);
+        setCrudFocal(e.clientX, e.clientY);
+      });
+      stage?.addEventListener('pointermove', function (e) {
+        if (draggingCrud) setCrudFocal(e.clientX, e.clientY);
+      });
+      stage?.addEventListener('pointerup', function () { draggingCrud = false; });
+      stage?.addEventListener('pointercancel', function () { draggingCrud = false; });
+
+      fitSel?.addEventListener('change', function () { crudPhotoState.fit = fitSel.value; syncCrudPhotoStudio(); });
+      zoomRange?.addEventListener('input', function () { crudPhotoState.zoom = Number(zoomRange.value); syncCrudPhotoStudio(); });
+      xRange?.addEventListener('input', function () { crudPhotoState.x = Number(xRange.value); syncCrudPhotoStudio(); });
+      yRange?.addEventListener('input', function () { crudPhotoState.y = Number(yRange.value); syncCrudPhotoStudio(); });
+      photoUrlInput?.addEventListener('input', function () {
+        if (photoUrlInput.value.indexOf('#imgpos=') !== -1) {
+          const parsed = parseImageWithPos(photoUrlInput.value);
+          crudPhotoState = { x: parsed.x, y: parsed.y, fit: parsed.fit, zoom: parsed.zoom };
+        }
+        syncCrudPhotoStudio();
+      });
       photoFileEl?.addEventListener('change', function () {
         if (crudLocalPreviewUrl) { URL.revokeObjectURL(crudLocalPreviewUrl); crudLocalPreviewUrl = ''; }
         const f = photoFileEl.files && photoFileEl.files[0];
         if (f) crudLocalPreviewUrl = URL.createObjectURL(f);
-        syncCrudPhotoPreview();
+        syncCrudPhotoStudio();
+      });
+      resetPosBtn?.addEventListener('click', function () {
+        crudPhotoState = { x: 50, y: 20, fit: 'cover', zoom: 100 };
+        syncCrudPhotoStudio();
       });
       clearBtn?.addEventListener('click', function () {
         if (crudLocalPreviewUrl) { URL.revokeObjectURL(crudLocalPreviewUrl); crudLocalPreviewUrl = ''; }
         if (photoFileEl) photoFileEl.value = '';
         if (photoUrlInput) photoUrlInput.value = '';
-        syncCrudPhotoPreview();
+        crudPhotoState = { x: 50, y: 20, fit: 'cover', zoom: 100 };
+        syncCrudPhotoStudio();
       });
+      syncCrudPhotoStudio();
     }
 
     // Wire Excel Import UI when available (guru, tendik, siswa)
@@ -1039,6 +1145,12 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
           } catch (err) {
             showToast('Upload gagal: ' + err.message, 'warning');
           }
+        }
+        if (cfg.showPhotoThumb) {
+          const basePhoto = String(payload[targetField] || '').split('#imgpos=')[0].trim();
+          payload[targetField] = basePhoto
+            ? buildImageWithPos(basePhoto, { x: crudPhotoState.x, y: crudPhotoState.y, fit: crudPhotoState.fit, zoom: crudPhotoState.zoom })
+            : null;
         }
       }
       const res = editingId

@@ -15,9 +15,9 @@ export const NEWS_IMAGE_LAYOUTS = ['top', 'left', 'right', 'full', 'bottom'];
 
 export function parseImageWithPos(rawUrl) {
   var safe = sanitizeUrl(rawUrl);
-  if (!safe) return { url: '', x: 50, y: 50, fit: 'cover', layout: 'top', height: 400 };
+  if (!safe) return { url: '', x: 50, y: 50, fit: 'cover', layout: 'top', height: 400, zoom: 100 };
   var hashIdx = safe.indexOf('#imgpos=');
-  if (hashIdx === -1) return { url: safe, x: 50, y: 50, fit: 'cover', layout: 'top', height: 400 };
+  if (hashIdx === -1) return { url: safe, x: 50, y: 50, fit: 'cover', layout: 'top', height: 400, zoom: 100 };
   var url = safe.slice(0, hashIdx);
   var raw = safe.slice(hashIdx + 8).split('&')[0];
   var parts = raw.split(',');
@@ -34,6 +34,7 @@ export function parseImageWithPos(rawUrl) {
     fit: fit,
     layout: layout,
     height: clamp(parts[4], 200, 680, 400),
+    zoom: clamp(parts[5], 100, 250, 100),
   };
 }
 
@@ -49,8 +50,23 @@ export function buildImageWithPos(rawUrl, opts) {
   var fit = opts && opts.fit === 'contain' ? 'contain' : 'cover';
   var layout = opts && NEWS_IMAGE_LAYOUTS.indexOf(opts.layout) !== -1 ? opts.layout : 'top';
   var height = clamp(opts && opts.height, 200, 680, 400);
-  if (x === 50 && y === 50 && fit === 'cover' && layout === 'top' && height === 400) return cleanBase;
-  return cleanBase + '#imgpos=' + [x, y, fit, layout, height].join(',');
+  var zoom = clamp(opts && opts.zoom, 100, 250, 100);
+  if (x === 50 && y === 50 && fit === 'cover' && layout === 'top' && height === 400 && zoom === 100) return cleanBase;
+  var vals = [x, y, fit, layout, height];
+  if (zoom !== 100) vals.push(zoom);
+  return cleanBase + '#imgpos=' + vals.join(',');
+}
+
+export function imageFrameStyle(pi) {
+  var x = pi && Number.isFinite(pi.x) ? pi.x : 50;
+  var y = pi && Number.isFinite(pi.y) ? pi.y : 50;
+  var fit = pi && pi.fit === 'contain' ? 'contain' : 'cover';
+  var zoom = pi && Number.isFinite(pi.zoom) ? pi.zoom : 100;
+  var css = 'object-fit:' + fit + ';object-position:' + x + '% ' + y + '%;';
+  if (zoom > 100) {
+    css += 'transform:scale(' + (zoom / 100).toFixed(2) + ');transform-origin:' + x + '% ' + y + '%;';
+  }
+  return css;
 }
 
 export function formatDateId(dateStr) {
