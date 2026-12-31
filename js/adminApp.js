@@ -5,6 +5,13 @@ import { uploadPublicMedia, getAuthorizedPpdbSignedUrl } from './storage.js';
 import { PPDB_STATUSES } from './ppdb.js';
 import { escapeHtml, slugify, getInitials, toCsv, downloadTextFile, showToast, formatDateId, toDateInputValue, fromDateInputToIso, parseImageWithPos, buildImageWithPos, imageFrameStyle, sanitizeUrl } from './uiHelpers.js';
 import { IMPORT_CONFIGS, readSpreadsheetFile, mapRowsForModule, downloadTemplateXlsx, downloadTemplateCsv } from './excelImport.js';
+import { formatBytesId } from './imageCompress.js';
+
+function notifyCompressed(label, comp) {
+  if (comp && comp.didCompress) {
+    showToast(label + ' dikompres otomatis: ' + formatBytesId(comp.originalBytes) + ' → ' + formatBytesId(comp.compressedBytes) + ' (-' + comp.savedPercent + '%)', 'success');
+  }
+}
 
 const ADMIN_MODULES = [
   { id: 'dashboard', label: 'Dashboard', icon: 'bi-speedometer2' },
@@ -252,12 +259,18 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         map_embed_url: fd.get('map_embed_url'),
       };
       if (logoFile && logoFile.size > 0) {
-        try { payload.logo_url = (await uploadPublicMedia(logoFile, 'branding')).publicUrl; }
-        catch (err) { showToast('Upload logo gagal: ' + err.message, 'warning'); }
+        try {
+          const upLogo = await uploadPublicMedia(logoFile, 'branding');
+          payload.logo_url = upLogo.publicUrl;
+          notifyCompressed('Logo sekolah', upLogo.compression);
+        } catch (err) { showToast('Upload logo gagal: ' + err.message, 'warning'); }
       }
       if (photoFile && photoFile.size > 0) {
-        try { payload.principal_photo_url = (await uploadPublicMedia(photoFile, 'principal')).publicUrl; }
-        catch (err) { showToast('Upload foto gagal: ' + err.message, 'warning'); }
+        try {
+          const upPhoto = await uploadPublicMedia(photoFile, 'principal');
+          payload.principal_photo_url = upPhoto.publicUrl;
+          notifyCompressed('Foto kepala sekolah', upPhoto.compression);
+        } catch (err) { showToast('Upload foto gagal: ' + err.message, 'warning'); }
       }
       const { error } = await supabase.from('schools').update(payload).eq('id', sid);
       if (error) return showToast('Gagal menyimpan: ' + error.message, 'danger');
@@ -596,6 +609,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
         try {
           const up = await uploadPublicMedia(imgFile, 'news');
           baseThumb = up.publicUrl;
+          notifyCompressed('Gambar berita', up.compression);
         } catch (err) {
           showToast('Upload gambar gagal: ' + err.message, 'warning');
         }
@@ -805,7 +819,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
             '<div id="crudPhotoMarker" class="img-pos-marker d-none"></div>' +
             '</div>' +
             '<div class="flex-grow-1 w-100"><div class="row g-2 g-md-3">' +
-            '<div class="col-12"><label class="form-label small fw-semibold mb-1">Pilih File Foto (JPG / PNG / WEBP, maks. 5 MB)</label>' +
+            '<div class="col-12"><label class="form-label small fw-semibold mb-1">Pilih File Foto (JPG / PNG / WEBP — otomatis dikompres &amp; tetap tajam)</label>' +
             '<input name="upload_file" id="crudPhotoFileInput" type="file" accept="image/*" class="form-control form-control-sm"></div>' +
             '<div class="col-sm-6"><label class="form-label small fw-semibold mb-1">Mode Bingkai</label>' +
             '<select id="crudPhotoFitSelect" class="form-select form-select-sm">' +
@@ -1142,6 +1156,7 @@ async function renderAdminModule(body, mod, data, profile, onRefreshData, editCo
           try {
             const up = await uploadPublicMedia(file, mod);
             payload[targetField] = up.publicUrl;
+            notifyCompressed('Foto ' + cfg.title, up.compression);
           } catch (err) {
             showToast('Upload gagal: ' + err.message, 'warning');
           }

@@ -615,7 +615,7 @@ export function renderPublicPage(page, data, param, editCtx) {
       '<div class="col-md-6"><label class="form-label small fw-semibold">Nama Orang Tua / Wali *</label><input name="parentName" required class="form-control"></div>' +
       '<div class="col-md-6"><label class="form-label small fw-semibold">No. HP / WhatsApp *</label><input name="phone" required class="form-control"></div>' +
       '<div class="col-12"><label class="form-label small fw-semibold">Alamat Lengkap</label><textarea name="address" rows="2" class="form-control"></textarea></div>' +
-      '<div class="col-12"><label class="form-label small fw-semibold">Upload Berkas KK / Rapor (opsional, PDF/JPG/PNG maks 3MB)</label><input name="docFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"></div>' +
+      '<div class="col-12"><label class="form-label small fw-semibold">Upload Berkas KK / Rapor (opsional, PDF/JPG/PNG — foto dikompres otomatis)</label><input name="docFile" type="file" accept=".pdf,.jpg,.jpeg,.png" class="form-control"></div>' +
       '<div class="col-12 pt-2"><button type="submit" class="btn btn-cta-warm rounded-pill px-4 py-2"' + (!per ? ' disabled' : '') + '><i class="bi bi-send-fill me-2"></i>Kirim Pendaftaran PPDB</button></div>' +
       '</form></div></div></div></div>';
   }
